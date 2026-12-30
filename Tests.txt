@@ -1,0 +1,112 @@
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+
+Found 50 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: messages, staticfiles
+  Apply all migrations: admin, auth, contenttypes, registry, sessions
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying registry.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying registry.0002_defaults... OK
+  Applying registry.0003_workflow... OK
+  Applying registry.0004_catalog... OK
+  Applying registry.0005_selection... OK
+  Applying registry.0006_profiles_and_cases... OK
+  Applying registry.0007_operations... OK
+  Applying registry.0008_session_policy... OK
+  Applying registry.0009_encrypted_correction_history... OK
+  Applying registry.0010_approval_before_payment... OK
+test_approval_notification_and_portal_language (registry.test_portals.PortalTests.test_approval_notification_and_portal_language) ... ok
+test_batch_selection (registry.test_portals.PortalTests.test_batch_selection) ... ok
+test_completed_free_renewal (registry.test_portals.PortalTests.test_completed_free_renewal) ... ok
+test_decline (registry.test_portals.PortalTests.test_decline) ... ok
+test_evidence_gate_and_office_boundary (registry.test_portals.PortalTests.test_evidence_gate_and_office_boundary) ... ok
+test_exclusion_decisions (registry.test_portals.PortalTests.test_exclusion_decisions) ... ok
+test_exclusion_pending (registry.test_portals.PortalTests.test_exclusion_pending) ... ok
+test_finance_evidence_return_and_case_refs (registry.test_portals.PortalTests.test_finance_evidence_return_and_case_refs) ... ok
+test_free_states (registry.test_portals.PortalTests.test_free_states) ... ok
+test_full_batch (registry.test_portals.PortalTests.test_full_batch) ... ok
+test_individual (registry.test_portals.PortalTests.test_individual) ... ok
+test_language_and_permissions (registry.test_portals.PortalTests.test_language_and_permissions) ... ok
+test_legacy_correction (registry.test_portals.PortalTests.test_legacy_correction) ... ok
+test_linked (registry.test_portals.PortalTests.test_linked) ... ok
+test_operations_separation (registry.test_portals.PortalTests.test_operations_separation) ... ok
+test_organization_timeline (registry.test_portals.PortalTests.test_organization_timeline) ... ok
+test_pending_to_live (registry.test_portals.PortalTests.test_pending_to_live) ... ok
+test_pending_without_access (registry.test_portals.PortalTests.test_pending_without_access) ... ok
+test_post_transfer_file_boundary (registry.test_portals.PortalTests.test_post_transfer_file_boundary) ... ok
+test_profiles_permissions_and_navigation (registry.test_portals.PortalTests.test_profiles_permissions_and_navigation) ... ok
+test_reference_and_templates (registry.test_portals.PortalTests.test_reference_and_templates) ... ok
+test_renewal_projection_acceptance (registry.test_portals.PortalTests.test_renewal_projection_acceptance) ... ok
+test_report_allocations (registry.test_portals.PortalTests.test_report_allocations) ... ok
+test_report_scope_and_allocation (registry.test_portals.PortalTests.test_report_scope_and_allocation) ... ok
+test_resume_and_step_up (registry.test_portals.PortalTests.test_resume_and_step_up) ... ok
+test_reuse_and_missing_rules (registry.test_portals.PortalTests.test_reuse_and_missing_rules) ... ok
+test_review_values_and_audit (registry.test_portals.PortalTests.test_review_values_and_audit) ... ok
+test_session_clocks (registry.test_portals.PortalTests.test_session_clocks) ... ok
+test_session_csrf_and_privileged_reauthentication (registry.test_portals.PortalTests.test_session_csrf_and_privileged_reauthentication) ... ok
+test_session_settings (registry.test_portals.PortalTests.test_session_settings) ... ok
+test_split_and_recombine_eligible_payments (registry.test_portals.PortalTests.test_split_and_recombine_eligible_payments) ... ok
+test_template_and_ages (registry.test_portals.PortalTests.test_template_and_ages) ... ok
+test_verified_reference_and_window (registry.test_portals.PortalTests.test_verified_reference_and_window) ... ok
+test_accounts (registry.tests.Flow.test_accounts) ... ok
+test_auth (registry.tests.Flow.test_auth) ... ok
+test_batch (registry.tests.Flow.test_batch) ... ok
+test_club_bulk_new (registry.tests.Flow.test_club_bulk_new) ... ok
+test_club_fields (registry.tests.Flow.test_club_fields) ... ok
+test_collision (registry.tests.Flow.test_collision) ... ok
+test_free (registry.tests.Flow.test_free) ... ok
+test_full (registry.tests.Flow.test_full) ... ok
+test_guardian (registry.tests.Flow.test_guardian) ... ok
+test_id_errors (registry.tests.Flow.test_id_errors) ... ok
+test_id_extraction (registry.tests.Flow.test_id_extraction) ... ok
+test_isolation (registry.tests.Flow.test_isolation) ... ok
+test_legacy (registry.tests.Flow.test_legacy) ... ok
+test_multi (registry.tests.Flow.test_multi) ... ok
+test_reference (registry.tests.Flow.test_reference) ... ok
+test_signup (registry.tests.Flow.test_signup) ... ok
+test_upload (registry.tests.Flow.test_upload) ... ok
+
+----------------------------------------------------------------------
+Ran 50 tests in 37.935s
+
+OK
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+
+  Applying sessions.0001_initial... OK
+System check identified no issues (0 silenced).
+Demo ready. Use the local Demo Access shortcut for enrollment.
+Existing demo preserved.
+Seed and repeat [9, 9, 3, 7, 7, 2]
+Real logins, MFA, organization approval passed
+Draft classification, projection, custody and six report views passed
+Organization history, season selection, bulk renewals and delivery passed
+Filtered Arabic and English PDF passed
+Role, isolation, report, profile and PDF checks passed
+Free registration to final delivery passed
+Legacy claim and first renewal passed
+Single, duplicate prevention, batch, preserved coach/stage and full payment passed
+Minor checks, insufficient/duplicate payments and correction passed
+Transfer and independent exclusion review with retained history and timeline passed
+Chrome: pre-approval gate, administrative approval, mobile and desktop transfer evidence and Finance review passed.
+Chrome: warning, explicit extension and in-page reauthentication retained unsent form data.
+Chrome: staff MFA, approval, public login, empty roster, Arabic ID extraction, batch search persistence, mobile width and draft passed.

@@ -1,0 +1,10 @@
+{% extends "home.html" %}{% load portal %}{% block content %}
+<h1>{% if en %}Exclusions and corrections{% else %}الاستبعاد والتصحيحات{% endif %}</h1>
+{% if case %}<article><h2>{{case.ref}} · {{case.athlete}} · {{case.organization|default:"—"}}</h2>
+<p>{{case.requester}} · {{case.submitted}} · <mark>{{case.status|state}}</mark></p><strong>{{reason}}</strong><p>{{case.notes|linebreaksbr}}</p>
+{% if case.evidence_id %}{% if not staff or perms.registry.exclude and case.category == "exclude" or perms.registry.correct and case.category == "correct" %}<a href="/file/{{case.evidence_id}}/">{% if en %}Evidence{% else %}المرفق{% endif %}</a>{% endif %}{% endif %}
+{% if financial %}<aside>{% if en %}Financial review required{% else %}مراجعة مالية مطلوبة{% endif %} · {{case.finance|default:"—"}} · {{case.finance_at|default:"—"}}{% if staff %} · {{case.finance_note}}{% endif %}</aside>{% endif %}
+<p>{{case.reply}} {{case.reviewer|default:""}} {{case.reviewed|default:""}} {{case.effective|default:""}}</p>
+{% if perms.registry.correct and case.category == "correct" %}<a href="/do/profile/{{case.athlete_id}}/">{% if en %}Correct profile{% else %}تصحيح الملف{% endif %}</a> <a href="/?view=review">{% if en %}Correct pending submission{% else %}تصحيح طلب معلق{% endif %}</a>{% endif %}
+{% if form %}<form method="post" enctype="multipart/form-data">{% csrf_token %}{{form.as_p}}<button>{% if en %}Save{% else %}حفظ{% endif %}</button></form>{% endif %}</article>
+{% else %}{% for c in pages %}<article><a href="/cases/{{c.pk}}/">{{c.ref}} · {{c.athlete}} · {{c.organization|default:"—"}} · {% if c.category == "exclude" %}{% if en %}Exclusion{% else %}استبعاد{% endif %}{% else %}{% if en %}Correction{% else %}تصحيح{% endif %}{% endif %}</a> <mark>{{c.status|state}}</mark> {{c.submitted}}</article>{% empty %}{% if en %}No cases.{% else %}لا توجد طلبات.{% endif %}{% endfor %}{% include "pagination.html" %}{% endif %}{% endblock %}

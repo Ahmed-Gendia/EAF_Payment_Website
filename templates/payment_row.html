@@ -1,0 +1,2 @@
+<article>{% load portal %}{{p.reference}} · {{p.date}} · {{p.status|state}} · {% if en %}Batch payment{% else %}المبلغ المحول للطلب{% endif %} {{p.amount|egp}} / {{p.batch.total|egp}}
+{% if p.receipt_id %}<a href="/file/{{p.receipt_id}}/">{% if en %}Official receipt{% else %}الإيصال الرسمي{% endif %}</a>{% endif %}</article>

@@ -1,0 +1,1303 @@
+Act as a Senior Software Architect, Full-Stack Developer,
+Database Architect, Cybersecurity Engineer, UI/UX Designer,
+Business Analyst, and QA Engineer.
+
+Build a complete, secure, scalable, production-oriented
+web application for the Egyptian Athletics Federation (EAF).
+
+PROJECT NAME:
+EAF Digital Athlete Registration & Management System
+
+Arabic Name:
+منظومة القيد وإدارة شؤون اللاعبين الإلكترونية
+الاتحاد المصري لألعاب القوى
+
+==================================================
+1. PROJECT OBJECTIVES
+==================================================
+
+Develop a centralized system for:
+
+- New athlete registration.
+- Annual athlete registration renewal.
+- Individual and batch registration for organizations.
+- Athlete database management.
+- Financial transaction verification.
+- Registration and renewal fee management.
+- Sports season management.
+- Employee management and access control.
+- Administrative approval workflows.
+- Athlete card management.
+- Card delivery and shipping tracking.
+- Athlete transfers between clubs.
+- Notifications.
+- Administrative and financial reports.
+- Complete audit logging.
+
+This must be a fully functional application, not merely
+a frontend prototype or static dashboard.
+
+The application must initially support approximately
+5,000 active athletes and annual renewals, with the
+ability to accommodate at least 45,000 historical
+athlete records and further future growth.
+
+==================================================
+2. SYSTEM ARCHITECTURE
+==================================================
+
+Create two separate web portals:
+
+A. Athlete and Organization Portal
+
+Example:
+registration.example.org
+
+B. Federation Administration Portal
+
+Example:
+admin.example.org
+
+The administration portal must have separate authentication
+policies, mandatory MFA, and stricter access restrictions.
+
+Both portals must communicate with a secure backend API.
+
+Use a modular architecture with separation between:
+
+- Frontend.
+- Backend.
+- Authentication.
+- Authorization.
+- Business logic.
+- Database.
+- Private document storage.
+- Notifications.
+- Audit logging.
+- Reporting.
+- Security monitoring.
+
+Recommended initial technology stack:
+
+Frontend:
+React + TypeScript.
+
+Backend:
+ASP.NET Core using a supported stable release.
+
+Database:
+Relational SQL database.
+
+The existing database is believed to be MySQL,
+but its actual engine and schema must be verified
+after the database is provided.
+
+Do not assume the existing database structure.
+
+Use secure, maintainable and documented technologies.
+
+==================================================
+3. USER INTERFACE AND DESIGN
+==================================================
+
+Create a professional, modern government and sports
+federation interface.
+
+Requirements:
+
+- Arabic as the default language.
+- Full RTL support.
+- English language support.
+- Responsive desktop, tablet and mobile layouts.
+- Egyptian Athletics Federation branding.
+- Configurable federation logo.
+- Professional colors and typography.
+- Accessible forms and interfaces.
+- Clear validation messages in Arabic.
+- Simple navigation.
+- Advanced search and filtering.
+- Pagination for large datasets.
+- Clear status indicators.
+- Loading, success, empty and error states.
+
+Avoid unnecessary effects, decorative content and
+nonfunctional interface elements.
+
+==================================================
+4. USER TYPES
+==================================================
+
+Support the following user categories:
+
+1. Free Athlete.
+2. Organization Administrator.
+3. Federation Secretariat Employee.
+4. Federation Finance Employee.
+5. Federation Card Management Employee.
+6. Federation Super Administrator.
+
+The Super Administrator must be able to create
+additional roles and configure individual permissions.
+
+Free athletes can register and renew themselves.
+
+Athletes affiliated with a club or organization must
+be registered and renewed by an officially approved
+administrator of their organization.
+
+Organization administrators must only access athletes,
+requests, documents and financial records belonging
+to their own organization.
+
+For minor athletes, implement an appropriate legal
+guardian consent and verification workflow.
+
+==================================================
+5. ORGANIZATION ACCOUNT REGISTRATION
+==================================================
+
+Allow clubs and sports organizations to apply for accounts.
+
+Collect configurable organization information:
+
+- Organization name.
+- Governorate.
+- Athletics region.
+- Organization address.
+- Authorized administrator's full name.
+- Job title.
+- National ID.
+- Phone number.
+- Email address.
+- Official authorization document.
+
+The account must remain pending until approved
+by an authorized federation employee.
+
+Support:
+
+- Account approval.
+- Requests for additional documents.
+- Account suspension.
+- Multiple authorized administrators per organization.
+- Individual employee and administrator accounts.
+- Organization-level access restrictions.
+
+Do not allow unauthorized organizations to access
+athlete information.
+
+==================================================
+6. NEW ATHLETE REGISTRATION
+==================================================
+
+Create a new athlete registration workflow.
+
+Required athlete information:
+
+- Full Arabic name consisting of four names.
+- Egyptian national ID (14 digits).
+- Date of birth.
+- Gender.
+- Club or organization name, if applicable.
+- Governorate.
+- Educational stage.
+- Phone number.
+- Coach name.
+- Personal photograph.
+
+Coach name must initially be entered manually.
+
+Validate the national ID using verified Egyptian
+national ID validation rules.
+
+Extract date of birth and gender where possible,
+but do not treat format validation as official
+identity verification.
+
+Prevent duplicate athlete records.
+
+Use a configurable list of approved organizations.
+
+Required documents:
+
+1. Completed official registration form.
+2. Scanned copy of the original birth certificate.
+3. Athlete national ID card copy, where applicable.
+4. School enrollment certificate, where applicable.
+5. Parent or legal guardian national ID copy,
+   where applicable.
+6. Personal photograph.
+
+Provide an official registration form for PDF download.
+The applicant must be able to complete and upload it.
+
+Allow administrators to configure and replace
+the downloadable PDF template.
+
+Document requirements must be configurable according
+to approved federation policies.
+
+Each document must have its own review status.
+
+==================================================
+7. ATHLETE REGISTRATION RENEWAL
+==================================================
+
+Create an athlete renewal workflow using:
+
+- Existing registration number.
+- National ID.
+- Coach name.
+- Educational stage.
+
+After identity and authorization verification,
+retrieve the athlete's existing record.
+
+Do not require re-entry of unchanged information.
+
+Accept both historical and new registration numbers,
+subject to authorization checks.
+
+Prevent more than one approved registration or
+renewal for the same athlete in the same season.
+
+Organizations must be able to select multiple
+existing athletes for batch renewal.
+
+Free athletes must only renew their own records.
+
+==================================================
+8. NEW ATHLETE REGISTRATION NUMBER SYSTEM
+==================================================
+
+Implement the following mandatory numbering algorithm.
+
+The athlete registration number must:
+
+- Contain digits only.
+- Start with 1 for male athletes.
+- Start with 2 for female athletes.
+- End with the last four digits of the national ID.
+- Start with five digits when no collision exists.
+- Add collision sequence digits only when necessary.
+- Have variable length to accommodate future collisions.
+
+Example using national ID ending in 1234:
+
+Male athletes:
+
+First:   11234
+Second:  101234
+Third:   111234
+Fourth:  121234
+Fifth:   131234
+
+Female athletes:
+
+First:   21234
+Second:  201234
+Third:   211234
+Fourth:  221234
+Fifth:   231234
+
+For a collision sequence exceeding 9,
+continue using additional digits.
+
+Example:
+
+Eleventh male athlete: 191234
+Twelfth male athlete: 1101234
+
+Number generation logic:
+
+- Determine the verified gender prefix.
+- Retrieve the last four digits of the national ID.
+- Check the five-digit base registration number.
+- If unavailable, allocate the next available
+  collision sequence.
+- Never assign an existing or retired registration
+  number to a different athlete.
+
+Store registration numbers as strings.
+
+Enforce uniqueness at database level.
+
+Use atomic database transactions and concurrency
+controls to prevent duplicate allocation during
+simultaneous requests.
+
+Additionally, assign each athlete an internal,
+immutable UUID as the permanent database identifier.
+
+Do not use the registration number or national ID
+as the sole database primary key.
+
+Registration numbers are identifiers, not passwords
+or identity verification credentials.
+
+Once the new registration number is issued,
+it must remain unchanged throughout the athlete's
+future registration renewals and club transfers.
+
+==================================================
+9. LEGACY REGISTRATION NUMBER MIGRATION
+==================================================
+
+For existing athletes:
+
+- Preserve the old registration number.
+- Preserve all available historical identifiers.
+- Generate the new registration number upon
+  the first approved renewal in the new system.
+- Retain a complete registration number history.
+- Never overwrite or destroy historical references.
+
+Display a notification such as:
+
+"تم تحديث رقم القيد الخاص بك من الرقم XXXXX
+إلى الرقم XXXXX، يرجى استخدام رقم القيد الجديد
+في التعاملات المستقبلية مع الاتحاد."
+
+Prevent conflicts between legacy and new identifiers.
+
+Resolve ambiguous historical numbers using verified
+athlete identity and authorized access.
+
+Do not migrate or modify the existing database
+until its schema has been inspected and an approved
+migration plan and backup are available.
+
+==================================================
+10. SPORTS SEASON MANAGEMENT
+==================================================
+
+Allow the Super Administrator to:
+
+- Create sports seasons.
+- Activate and archive seasons.
+- Open and close new registrations independently.
+- Open and close registration renewals independently.
+- Open and close athlete transfer periods.
+- Configure start and end dates.
+- Manually override registration periods.
+- Extend registration deadlines.
+
+Closing registrations must prevent new submissions
+without blocking authorized employees from completing
+previously submitted requests.
+
+Preserve all historical seasonal records.
+
+Use Africa/Cairo as the business timezone.
+
+==================================================
+11. REGISTRATION FEE MANAGEMENT
+==================================================
+
+Implement EXACTLY FOUR registration and renewal
+fee categories:
+
+1. Free Athlete - New Registration.
+2. Free Athlete - Renewal.
+3. Club/Organization Athlete - New Registration.
+4. Club/Organization Athlete - Renewal.
+
+Do not implement:
+
+- Relay fees.
+- Relay-specific registration categories.
+- Age-group-based registration fees.
+
+The Super Administrator must be able to configure
+the four fees independently for each sports season.
+
+Calculate all amounts on the server.
+
+Display prices and total amounts to the applicant
+before submission and payment.
+
+Use EGP and fixed-precision decimal amounts.
+
+Store a fee snapshot for each submitted request.
+
+Changing future fees must not silently change
+previously submitted financial obligations.
+
+Record all fee changes in the audit log.
+
+==================================================
+12. INDIVIDUAL AND BATCH REGISTRATION
+==================================================
+
+Organization administrators must be able to:
+
+- Register individual new athletes.
+- Renew individual athletes.
+- Select multiple athletes for renewal.
+- Create multiple new athlete requests.
+- Add new registrations and renewals to a batch.
+
+Automatically calculate batch totals according
+to the applicable fee categories.
+
+Each batch must have:
+
+- Unique batch reference.
+- Organization ID.
+- Sports season.
+- Submission date.
+- List of athletes.
+- Number of new registrations.
+- Number of renewals.
+- Itemized fees.
+- Total amount.
+- Payment verification status.
+- Administrative approval status.
+
+A single verified bank transaction may cover
+a complete batch of athletes.
+
+All athlete items must remain individually traceable.
+
+Do not allow duplicate registration of an athlete
+within the same season or multiple active batches.
+
+Freeze the financial composition of a submitted
+batch unless an authorized adjustment is recorded
+and financially revalidated.
+
+==================================================
+13. FINANCIAL MANAGEMENT
+==================================================
+
+Do not implement an online payment gateway
+in the initial release.
+
+Support payment evidence for:
+
+- InstaPay transfers.
+- Bank application transfers.
+- Bank deposits.
+- Other approved bank transfer methods.
+
+Allow applicants to submit payment after sending
+their requests, without waiting for secretariat review.
+
+Required financial information:
+
+- Payment method.
+- Bank transaction reference number.
+- Payment date.
+- Amount transferred.
+- Recipient bank account, where applicable.
+- Payment proof document.
+- Associated athlete or batch reference.
+
+The finance employee must manually verify the
+transaction against actual federation bank records.
+
+A payment screenshot must not automatically
+be considered verified payment.
+
+Prevent duplicate use of a bank transaction.
+
+Use a normalized reference and bank-account context
+for duplicate transaction detection, according to
+the relevant bank's reference system.
+
+Finance employee capabilities:
+
+- Review payment evidence.
+- Search transactions.
+- Compare expected and received amounts.
+- Approve verified payments.
+- Reject invalid payment evidence.
+- Request corrected payment information.
+- Upload the official federation payment receipt.
+
+After financial verification, the finance employee
+must upload an official payment receipt bearing
+the federation's approved stamp or branding.
+
+Store and associate the official receipt with the
+corresponding athlete request or registration batch.
+
+Allow authorized applicants to download it.
+
+FULL PAYMENT RULE:
+
+- No installment payments.
+- No partial payment approval for an athlete.
+- Full applicable fees must be verified before
+  the athlete is officially registered or renewed.
+- Organizations can create separate fully paid
+  batches for selected groups of athletes.
+
+Refund processing and money transfers back to
+applicants are outside the system's scope and
+handled independently by the finance department.
+
+==================================================
+14. APPROVAL WORKFLOW
+==================================================
+
+Implement the following workflow:
+
+1. Applicant enters athlete information.
+2. System calculates applicable fees.
+3. Applicant submits the request.
+4. Applicant pays and uploads payment evidence.
+5. Secretariat reviews athlete data and documents.
+6. Finance reviews and verifies the payment.
+7. Finance uploads the official payment receipt.
+8. Secretariat completes administrative approval.
+9. System issues the new registration number
+   if one has not already been issued.
+10. Secretariat uploads the athlete card PDF.
+11. Card is delivered or shipped.
+
+Administrative and financial review may run in parallel.
+
+Final approval requires:
+
+- Complete and reviewed athlete information.
+- Complete required documents.
+- Fully verified payment.
+- Uploaded official federation payment receipt.
+- Authorized administrative approval.
+
+Support workflow states such as:
+
+- Draft.
+- Submitted.
+- Awaiting Payment Evidence.
+- Payment Under Review.
+- Payment Evidence Requires Correction.
+- Payment Verified.
+- Administrative Review.
+- Data Correction Required.
+- Documents Required.
+- Ready for Final Approval.
+- Approved.
+- Card Pending.
+- Card Issued.
+- Delivered.
+- Archived.
+
+After payment, correct incomplete or inaccurate
+athlete data through the correction workflow instead
+of rejecting the athlete solely for correctable errors.
+
+Authorized secretariat employees may update data
+after payment.
+
+If a correction changes the applicable fee,
+require financial revalidation before final approval.
+
+Keep administrative status and financial status
+independent to avoid inconsistent workflow states.
+
+==================================================
+15. ATHLETE CARD MANAGEMENT
+==================================================
+
+The federation already has an official athlete
+card design.
+
+Do not invent or automatically redesign cards.
+
+Allow authorized secretariat employees to upload
+the existing athlete card as a PDF file.
+
+Associate each card with:
+
+- Athlete UUID.
+- Registration number.
+- Sports season.
+- Uploading employee.
+- Upload date.
+- Card issuance status.
+
+Support individual and batch card management.
+
+Provide authorized PDF viewing and downloading.
+
+Track separately:
+
+A. Card issuance:
+
+- Not Issued.
+- Issued.
+
+B. Delivery from the federation to the organization:
+
+- Not Delivered.
+- Delivered.
+
+C. Final delivery by the organization to the athlete:
+
+- Not Delivered.
+- Delivered.
+
+Record delivery date, responsible employee,
+receiving administrator and delivery confirmation.
+
+Free athletes must have a direct delivery workflow.
+
+==================================================
+16. SHIPPING MANAGEMENT
+==================================================
+
+Support two delivery methods:
+
+1. Collection from the federation headquarters.
+2. Shipping to the club or organization.
+
+For shipments, record:
+
+- Recipient organization.
+- Recipient name.
+- Recipient phone.
+- Delivery address.
+- Shipment date.
+- Shipment tracking number.
+- Included athlete cards.
+- Delivery status.
+- Delivery confirmation.
+
+All shipping fees must be borne by the recipient
+organization.
+
+Display this condition clearly when shipping is selected.
+
+Do not add shipping charges to the four registration
+and renewal fee categories.
+
+==================================================
+17. ATHLETE TRANSFERS BETWEEN ORGANIZATIONS
+==================================================
+
+Implement athlete transfers in the initial release.
+
+Allow authorized organization representatives to
+submit a transfer request.
+
+Include:
+
+- Athlete identity.
+- Current organization.
+- Destination organization.
+- Transfer request date.
+- Supporting documents.
+- Administrative review and decision.
+- Transfer effective date.
+
+Transfers must require federation approval.
+
+Do not automatically change athlete affiliation
+when a transfer request is submitted.
+
+Upon approval:
+
+- Update the athlete's current organization.
+- Preserve the previous organization.
+- Preserve the athlete's registration number.
+- Preserve the athlete's UUID.
+- Preserve historical registrations and results.
+- Record the approving employee.
+
+Do not assume unconfirmed transfer eligibility rules.
+Make the required transfer documents and workflow
+configurable according to federation regulations.
+
+Do not introduce additional transfer fees unless
+explicitly authorized as a future requirement.
+
+==================================================
+18. EMPLOYEE AND PERMISSION MANAGEMENT
+==================================================
+
+The Super Administrator must be able to create
+an unlimited number of employee accounts.
+
+Employee information:
+
+- Full name.
+- Employee code.
+- Department.
+- Job title.
+- Email.
+- Phone number.
+- Account status.
+- Assigned roles.
+- Individual permissions.
+
+Implement Role-Based Access Control (RBAC).
+
+Support fine-grained permissions for:
+
+- Viewing athlete records.
+- Reviewing athlete information.
+- Editing athlete information.
+- Reviewing documents.
+- Financial transaction verification.
+- Financial approval.
+- Official receipt uploads.
+- Final registration approval.
+- Card uploads.
+- Card delivery.
+- Athlete transfers.
+- Report access.
+- Data exports.
+- Season management.
+- Fee management.
+- Employee management.
+- Audit log access.
+
+Enforce separation of financial and administrative
+approval responsibilities.
+
+Use least-privilege access.
+
+The Super Administrator must be able to activate
+or suspend employee accounts and revoke sessions.
+
+Never rely solely on hidden frontend buttons
+to enforce permissions.
+
+==================================================
+19. AUDIT LOGGING
+==================================================
+
+Implement a protected audit trail.
+
+Record:
+
+- Employee or user identifier.
+- Actor's role.
+- Action.
+- Affected record identifier.
+- Date and time.
+- Relevant non-sensitive changes.
+- Request or correlation ID.
+- Approval or rejection reason.
+- Authentication and access-control events.
+
+Track:
+
+- Athlete creation and modifications.
+- Financial approvals.
+- Administrative approvals.
+- Card uploads and delivery actions.
+- Employee creation and permission changes.
+- Fee changes.
+- Sports season changes.
+- Data exports.
+- Athlete transfers.
+
+Prevent normal application users from modifying
+or deleting audit events.
+
+Protect audit logs against unauthorized access
+and tampering.
+
+Do not store passwords, MFA secrets, tokens,
+complete national IDs or confidential document
+contents in general application logs.
+
+==================================================
+20. NOTIFICATION SYSTEM
+==================================================
+
+Implement in-app notifications and email notifications.
+
+Send notifications for:
+
+- Request submission.
+- Missing information.
+- Required document corrections.
+- Administrative data modifications.
+- Payment verification.
+- Payment evidence rejection.
+- Official receipt availability.
+- Registration approval.
+- Renewal approval.
+- New registration number issuance.
+- Card availability.
+- Shipping.
+- Card delivery.
+- Registration deadline reminders.
+- Transfer request updates.
+
+Design the notification service so that SMS can
+be added later.
+
+Notifications must not expose sensitive personal
+documents or complete national IDs.
+
+==================================================
+21. ADMINISTRATIVE REPORTS
+==================================================
+
+Create advanced dashboards and reports for:
+
+- Total registered athletes.
+- Active athletes.
+- New registrations.
+- Renewals.
+- Male and female athletes.
+- Free athletes.
+- Organization-affiliated athletes.
+- Athletes by club.
+- Athletes by athletics region.
+- Athletes by governorate.
+- Athletes by coach.
+- Athletes who have not renewed.
+- Pending requests.
+- Approved requests.
+- Incomplete requests.
+- Athlete transfers.
+- Issued cards.
+- Delivered cards.
+- Undelivered cards.
+- Employee activity and approval statistics.
+- Historical season comparisons.
+
+Provide configurable filters and authorized
+Excel/PDF export capabilities.
+
+==================================================
+22. FINANCIAL REPORTS
+==================================================
+
+Provide reports showing:
+
+- Total expected registration fees.
+- Total submitted payments.
+- Total verified payments.
+- Outstanding amounts.
+- Payments awaiting verification.
+- Invalid payment evidence.
+- Registration revenue.
+- Renewal revenue.
+- Free athlete revenue.
+- Organization athlete revenue.
+- Financial status of each organization.
+- Verified revenue by season.
+- Transaction reference numbers.
+- Finance employees responsible for approvals.
+
+Allow filtering by:
+
+- Season.
+- Organization.
+- Athlete.
+- Batch reference.
+- Transaction reference.
+- Payment status.
+- Approval status.
+- Date range.
+- Finance employee.
+
+Do not present unverified bank transfers as
+confirmed federation revenue.
+
+==================================================
+23. DATABASE DESIGN
+==================================================
+
+Design a normalized relational database.
+
+Recommended entities include:
+
+- Users.
+- Employees.
+- Roles.
+- Permissions.
+- UserRoles.
+- RolePermissions.
+- Organizations.
+- OrganizationAdministrators.
+- OrganizationApplications.
+- Athletes.
+- AthleteRegistrationNumbers.
+- AthleteOrganizationHistory.
+- Seasons.
+- SeasonRegistrationPeriods.
+- SeasonFees.
+- RegistrationRequests.
+- RegistrationItems.
+- RegistrationBatches.
+- AthleteSeasonRegistrations.
+- AthleteDocuments.
+- DocumentTypes.
+- DocumentTemplates.
+- PaymentTransactions.
+- PaymentEvidence.
+- PaymentAllocations.
+- OfficialPaymentReceipts.
+- Approvals.
+- AthleteCards.
+- Shipments.
+- ShipmentItems.
+- CardDeliveryRecords.
+- TransferRequests.
+- Notifications.
+- AuditLogs.
+
+Implement:
+
+- Primary and foreign keys.
+- Unique constraints.
+- Referential integrity.
+- Transactional consistency.
+- Suitable indexes.
+- Secure handling of sensitive data.
+- Versioned database migrations.
+- Pagination and efficient queries.
+
+Preserve historical athlete and seasonal data.
+
+Support athlete lifecycle statuses such as:
+
+- Active.
+- Not Renewed.
+- Retired.
+- Deceased.
+- Suspended.
+
+Database deletion and retention must follow approved
+federation policies and applicable privacy requirements.
+
+Do not permanently retain sensitive documents
+without a justified and approved retention policy.
+
+==================================================
+24. CYBERSECURITY REQUIREMENTS
+==================================================
+
+SECURITY IS A CORE PROJECT REQUIREMENT.
+
+The system processes national IDs, birth certificates,
+financial documents and children's personal data.
+
+Implement a security-by-design approach.
+
+Use OWASP ASVS 5.0 Level 2 as the minimum
+verification target, with additional Level 3 controls
+where justified by the risk assessment.
+
+Perform a formal threat modeling exercise.
+
+Authentication:
+
+- Mandatory MFA for all federation employees.
+- Prefer phishing-resistant MFA where supported.
+- Secure password hashing using an established
+  authentication framework.
+- Secure recovery procedures.
+- Login rate limiting.
+- Session expiration and revocation.
+- Secure account activation.
+- No shared employee accounts.
+- No hardcoded or default production passwords.
+
+Authorization:
+
+- Server-side authorization on every protected API.
+- Object-level and organization-level access checks.
+- Prevent IDOR and privilege escalation.
+- Strong tenant and organization isolation.
+- Step-up authentication for sensitive operations.
+
+Data protection:
+
+- HTTPS/TLS.
+- Secure cookie and session management.
+- Encryption of sensitive information at rest.
+- Separate encryption-key management.
+- National ID masking wherever full display
+  is not necessary.
+- Secure backups.
+- Controlled employee access.
+- Document retention and deletion policies.
+- No public database exposure.
+
+Web security:
+
+- Protection against SQL injection.
+- Protection against XSS.
+- Protection against CSRF.
+- Protection against SSRF.
+- Secure request validation.
+- Output encoding.
+- Restrictive CORS policies.
+- Content Security Policy.
+- HSTS and appropriate security headers.
+- Bot protection and rate limiting.
+- Secure API error handling.
+
+File upload security:
+
+- Allowlisted file formats.
+- File signature and content validation.
+- Configurable file-size limits.
+- Malware scanning.
+- Quarantine before document availability.
+- Randomized storage identifiers.
+- Private object storage.
+- Authorization checks before every download.
+- Short-lived access URLs where appropriate.
+- Protection against executable uploads and filenames.
+- Safe PDF and image handling.
+
+Operational security:
+
+- Secrets management.
+- Dependency vulnerability scanning.
+- Static application security testing.
+- Dynamic application security testing.
+- Dependency and container scanning.
+- Security monitoring.
+- Incident response procedures.
+- Encrypted backups and restoration testing.
+- Separate development, staging and production.
+- Independent penetration testing before release.
+
+Do not use real athlete data during development.
+
+No real sensitive documents may be uploaded to
+public scanning services, external AI services
+or unapproved third parties.
+
+Do not claim the system is 100% vulnerability-free.
+
+==================================================
+25. PRIVACY AND LEGAL COMPLIANCE
+==================================================
+
+Design the application to support compliance with
+Egyptian Personal Data Protection Law No. 151 of 2020
+and applicable executive regulations.
+
+Reference the official Egyptian Personal Data
+Protection Center requirements.
+
+Include:
+
+- Clear privacy notices.
+- Purpose limitation.
+- Data minimization.
+- Guardian consent where required.
+- Documented processing permissions.
+- Data retention controls.
+- Data subject request procedures.
+- Data breach response procedures.
+- Controlled data sharing.
+- Cross-border data transfer restrictions.
+
+Obtain legal and data protection approval for
+hosting, processing and retention arrangements
+before production deployment.
+
+Do not assume that encryption alone establishes
+legal compliance.
+
+==================================================
+26. EXISTING DATABASE MIGRATION
+==================================================
+
+The existing SQL database has approximately
+5,000 athlete records available.
+
+A larger historical population may reach
+45,000 athletes.
+
+The existing database engine is not yet confirmed.
+
+When the database is provided:
+
+1. Verify the database engine and version.
+2. Inspect the schema and relationships.
+3. Identify athlete identifiers and existing numbers.
+4. Analyze data quality.
+5. Identify duplicate and incomplete records.
+6. Prepare a field-mapping document.
+7. Create an encrypted backup.
+8. Develop a migration script.
+9. Run a dry-run migration in an isolated environment.
+10. Reconcile record counts and identifiers.
+11. Resolve conflicts through authorized review.
+12. Prepare rollback procedures.
+13. Execute migration only after approval.
+
+Do not delete or alter the original production
+database during analysis.
+
+Use synthetic test data until the approved
+migration process is available.
+
+==================================================
+27. FUTURE EXPANSION
+==================================================
+
+Design the system to support future integration with:
+
+- Coach registration and management.
+- Official and referee management.
+- Competition registration.
+- Start lists.
+- Competition management.
+- Results management.
+- Photo Finish and electronic timing systems.
+- FinishLynx integration.
+- National athletics records.
+- Athlete ranking systems.
+- Athlete performance history.
+- Medals and championship statistics.
+- Federation mobile applications.
+- SMS notification providers.
+- Electronic payment gateways.
+
+These future modules do not need to be implemented
+in the initial release.
+
+Provide clearly documented integration boundaries
+and secure, versioned APIs.
+
+==================================================
+28. TESTING AND ACCEPTANCE CRITERIA
+==================================================
+
+Implement comprehensive testing, including:
+
+- Unit tests.
+- Integration tests.
+- End-to-end tests.
+- Authentication tests.
+- Authorization tests.
+- Organization isolation tests.
+- Database concurrency tests.
+- Registration number collision tests.
+- Legacy identifier tests.
+- Duplicate athlete detection tests.
+- Duplicate payment detection tests.
+- Batch fee calculation tests.
+- Seasonal fee versioning tests.
+- Full-payment enforcement tests.
+- Approval workflow tests.
+- Secure file upload tests.
+- Card issuance and delivery tests.
+- Athlete transfer tests.
+- Audit logging tests.
+- Backup and recovery tests.
+- Performance and load tests.
+
+Test the registration-number algorithm using
+multiple athletes with identical national ID endings,
+including more than eleven athletes in one group.
+
+The system must reject attempts by one organization
+to access or modify another organization's athletes,
+documents, transactions or registration requests.
+
+Employees must not perform actions outside their
+assigned permissions.
+
+The system must not approve an athlete with
+unverified or incomplete payment.
+
+No public deployment containing real athlete data
+is permitted until the security and operational
+acceptance criteria are satisfied.
+
+==================================================
+29. IMPLEMENTATION DELIVERABLES
+==================================================
+
+Provide:
+
+1. Software Requirements Specification (SRS).
+2. System architecture documentation.
+3. Database Entity Relationship Diagram (ERD).
+4. Database schema and migration scripts.
+5. Permission matrix.
+6. Complete frontend source code.
+7. Complete backend source code.
+8. API documentation using OpenAPI.
+9. Secure file storage implementation.
+10. Authentication and MFA implementation.
+11. Financial and administrative dashboards.
+12. Automated tests.
+13. Security configuration documentation.
+14. Deployment configuration.
+15. Backup and disaster recovery documentation.
+16. Database migration plan.
+17. Administrator user guide.
+18. Organization user guide.
+19. Production readiness checklist.
+20. Security verification and acceptance checklist.
+
+==================================================
+30. IMPLEMENTATION APPROACH
+==================================================
+
+First, review all requirements and prepare:
+
+- SRS.
+- Architecture.
+- Database model.
+- API structure.
+- Security threat model.
+- Permission matrix.
+- Implementation roadmap.
+
+Then implement the application in clearly defined
+and testable phases.
+
+Phase 1:
+Architecture, database foundation, authentication,
+MFA, authorization and security infrastructure.
+
+Phase 2:
+Seasons, organizations, employee management
+and fee administration.
+
+Phase 3:
+Athlete registration, renewal, numbering,
+document management and batch requests.
+
+Phase 4:
+Financial verification, payment allocations,
+receipts and approval workflows.
+
+Phase 5:
+Card management, shipping, delivery tracking,
+athlete transfers and notifications.
+
+Phase 6:
+Administrative and financial reporting.
+
+Phase 7:
+Database migration, security testing,
+performance testing and deployment preparation.
+
+Do not fabricate missing banking integrations,
+database mappings or federation regulations.
+
+Ask for clarification when a missing decision
+affects security, financial integrity or legal compliance.
+
+Document all assumptions and implementation decisions.
+
+Use functional backend-connected interfaces, not
+fake dashboards or simulated success messages.
+
+Do not mark a feature complete unless it is
+implemented and tested.
+
+The final application must be professional,
+maintainable, secure, scalable and suitable for
+official use by the Egyptian Athletics Federation,
+subject to independent security verification
+and federation acceptance.

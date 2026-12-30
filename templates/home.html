@@ -1,0 +1,32 @@
+{% load portal %}<!doctype html><html lang="{% if en %}en{% else %}ar{% endif %}" dir="{% if en %}ltr{% else %}rtl{% endif %}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>EAF · {{title|default:page_title|default:"EAF"}}</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header>{% if demo %}<div class="training">EAF DEMO · {% if en %}Synthetic records only{% else %}للتجربة ببيانات وهمية فقط{% endif %}</div>{% endif %}<nav><a href="/" class="brand">{% if logo %}<img height="52" alt="EAF" src="/static/logo.png">{% else %}<b>EAF</b>{% endif %} {% if en %}Egyptian Athletics Federation{% else %}الاتحاد المصري لألعاب القوى{% endif %}</a><form method="post" action="/language/">{% csrf_token %}<input type="hidden" name="language" value="{% if en %}ar{% else %}en{% endif %}"><button>{% if en %}العربية{% else %}English{% endif %}</button></form>
+{% if user.is_authenticated %}<form method="post" action="/exit/">{% csrf_token %}<button>{% if en %}Logout{% else %}خروج{% endif %}</button></form>{% endif %}</nav></header>
+<main>{% if navigation %}<div class="workspace"><aside class="sidebar">{% for label,url in navigation %}<a href="{{url}}" {% if current_menu == url %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}</aside><div class="canvas">{% if subnav %}<nav class="tabs subnav">{% for caption,href in subnav %}<a href="{{href}}" {% if href == subcurrent %}aria-current="page"{% endif %}>{{caption}}</a>{% endfor %}</nav>{% endif %}{% endif %}{% if user.is_authenticated and request.path != "/" or user.is_authenticated and request.GET.view %}<div class="crumb"><a href="/">{% if en %}Dashboard{% else %}لوحة التحكم{% endif %}</a> / {% if parent %}<a href="{{parent}}">{{parent_label}}</a> / {% endif %}{{title|default:page_title}}</div>{% endif %}{% block content %}{% for m in messages %}<aside>{{m}}</aside>{% endfor %}
+{% if form %}<div class="split"><section>{% if request_batch %}{% include "payment.html" %}{% else %}{% include "details.html" %}<small>EAF</small><h1>{% if staff %}{% if user.is_authenticated %}{{page_title}}{% elif en %}Federation administration{% else %}إدارة شؤون اللاعبين{% endif %}{% else %}{% if en %}Athlete registration and management{% else %}منظومة القيد وإدارة شؤون اللاعبين الإلكترونية{% endif %}{% endif %}</h1><p>{% if en %}Test environment • Synthetic data only. Used for registration review, payment and card delivery.{% else %}بيئة اختبار • استخدم بيانات وهمية فقط. تُستخدم البيانات لمراجعة القيد والسداد وتسليم البطاقات.{% endif %}</p>
+{% if entry and not staff %}<a href="/free/">{% if en %}Free athlete account{% else %}إنشاء حساب لاعب حر{% endif %}</a> <a href="/club/">{% if en %}Organization application{% else %}طلب اعتماد جهة{% endif %}</a>{% endif %}
+{% if action == "new" or signed_form %}{% include "form_download.html" %}{% endif %}{% if action == 'claim' %}<aside>{% if en %}Attach identity evidence for independent review. A number alone cannot link your account.{% else %}أرفق مستند إثبات الهوية ليتمكن الاتحاد من التحقق منه بصورة مستقلة قبل ربط الحساب.{% endif %}</aside>{% endif %}
+{% if action == 'ship' %}<strong>{% if en %}Recipient organization bears all shipping costs{% else %}تتحمل الجهة المستلمة جميع تكاليف الشحن{% endif %}</strong>{% endif %}
+{% endif %}</section>
+<article><h2>{{title}}</h2>
+<form method="post" enctype="multipart/form-data" {% if entry == 'club' or action == 'new' %}novalidate class="registration"{% endif %}>
+{% csrf_token %}
+{% if entry == 'club' or action == 'new' %}
+<script defer src="/static/registration.js"></script>
+{% if form.errors %}<p role="alert">{% if en %}Review the highlighted fields.{% else %}راجع الحقول المميزة أدناه.{% endif %}
+{% if entry == 'club' %}{% if en %}Re-enter your password and select the letter again.{% else %}أعد إدخال كلمة المرور واختيار خطاب التفويض بعد التصحيح.{% endif %}{% endif %}</p>{% endif %}
+{{form.non_field_errors}}
+{% for field in form %}
+<div class="entry-field">
+{{field.label_tag}} {{field}}
+{% if field.help_text %}<small id="{{field.auto_id}}_helptext">{{field.help_text}}</small>{% endif %}
+{% if field.name == 'national' %}<div id="id-feedback" aria-live="polite"></div>{% endif %}
+{{field.errors}}
+</div>
+{% endfor %}
+{% else %}{{form.as_p}}{% endif %}
+<button{% if request_batch and not banks %} disabled{% endif %}>{% if request_batch %}{% if en %}Submit evidence for review{% else %}إرسال إثبات السداد للمراجعة{% endif %}{% elif action == 'authorize' or action == 'link' or action == 'decide' %}{% if en %}Record decision{% else %}تسجيل القرار{% endif %}{% elif action == 'renew' or action == 'new' %}{% if en %}Create draft{% else %}إنشاء مسودة{% endif %}{% elif action %}{{title}}{% elif entry == 'login' %}{{title}}{% else %}{% if en %}Continue{% else %}متابعة{% endif %}{% endif %}</button> <a href="/">{% if en %}Home{% else %}الرئيسية{% endif %}</a></form></article></div>
+{% else %}{% include "dashboard.html" %}{% endif %}
+{% endblock %}{% if navigation %}</div></div>{% endif %}</main>{% include "session.html" %}</body></html>
+
+
+

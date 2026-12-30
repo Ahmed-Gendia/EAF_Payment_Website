@@ -1,0 +1,24 @@
+{% load portal %}{% for p in optional_forms %}<a class="block" href="/file/{{p.template_id}}/">{% if en %}Download{% else %}تنزيل{% endif %} · {{p.name|language}}</a>{% endfor %}
+{% if transaction_info %}<article><h2>{{transaction_info.batch.ref}}</h2><p>{{transaction_info.bank}} · {{transaction_info.date}} · <bdi class="ref">{{transaction_info.reference}}</bdi></p><p>{% if en %}Submitted / expected{% else %}المقدم والمطلوب{% endif %} · {{transaction_info.amount|egp}} / {{transaction_info.batch.total|egp}}</p></article>{% endif %}
+{% if review_info %}<article>{{review_info.athlete}} · {{review_info.batch.ref}} · {{review_info.season}}</article>{% endif %}
+{% if applicant %}
+<h2>{{applicant.org}}</h2>
+<dl>
+<dt>{% if en %}Governorate{% else %}المحافظة{% endif %}</dt><dd>{{applicant.org.governorate}}</dd>
+<dt>{% if en %}Region{% else %}المنطقة{% endif %}</dt><dd>{{applicant.org.region}}</dd>
+<dt>{% if en %}Address{% else %}العنوان{% endif %}</dt><dd>{{applicant.org.address}}</dd>
+<dt>{% if en %}Administrator{% else %}المسؤول المفوّض{% endif %}</dt><dd>{{applicant.first_name}} · {{applicant.username}}</dd>
+<dt>{% if en %}Title{% else %}الوظيفة{% endif %}</dt><dd>{{applicant.title}}</dd>
+<dt>{% if en %}Email{% else %}البريد الإلكتروني{% endif %}</dt><dd>{{applicant.email}}</dd>
+<dt>{% if en %}Phone{% else %}الهاتف{% endif %}</dt><dd>{{applicant.phone}}</dd>
+<dt>{% if en %}National ID{% else %}الرقم القومي{% endif %}</dt><dd dir="ltr">{{masked}}</dd>
+<dt>{% if en %}Applied{% else %}تاريخ الطلب{% endif %}</dt><dd>{{applicant.date_joined}}</dd>
+<dt>{% if en %}Status{% else %}الحالة{% endif %}</dt><dd>{{applicant.approval.status|state}} {{applicant.approval.reason}}</dd>
+</dl>
+<a target="_blank" rel="noopener" href="/file/{{applicant.authority_id}}/?preview=1">{% if en %}Preview authorization{% else %}معاينة خطاب التفويض{% endif %}</a>
+<a href="/file/{{applicant.authority_id}}/">{% if en %}Download{% else %}تنزيل{% endif %}</a>
+{% endif %}
+{% if claim %}<p>{{claim.user.first_name}} · {{claim.user.username}} · {{claim.number}}</p><a href="/file/{{claim.proof_id}}/">{% if en %}Identity evidence{% else %}مستند إثبات الهوية{% endif %}</a><p>{{match.name|default:"—"}} {{match.birth}}</p>{% endif %}
+{% if athlete %}<h2>{{athlete.name}}</h2><p>{% if en %}Registration number{% else %}رقم القيد{% endif %} {{athlete|number}}</p><p>{{athlete.birth}} · {{athlete.gender|state}} · {{athlete.governorate|option}} · {{athlete.phone}}</p>
+{% if previous %}<p>{% if en %}Coach{% else %}المدرب{% endif %} {{previous.coach}} · {{previous.stage|option}}</p>{% else %}<p>{% if en %}Federation staff must complete missing profile details before approval.{% else %}يلزم استكمال بيانات الملف لدى الاتحاد قبل الاعتماد.{% endif %}</p>{% endif %}{% endif %}
+{% if price %}<aside>{{season}} · {% if en %}Fee{% else %}الرسوم{% endif %} <strong>{{price}} {% if en %}EGP{% else %}ج.م{% endif %}</strong></aside>{% endif %}

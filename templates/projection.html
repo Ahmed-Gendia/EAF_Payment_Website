@@ -1,0 +1,12 @@
+{% load portal %}<article><h2>{% if en %}Season fees{% else %}رسوم الموسم{% endif %}</h2><dl>
+<dt>{% if en %}Projected renewal fees{% else %}إجمالي رسوم التجديد المتوقعة{% endif %}</dt><dd>{{projection.projected|egp}}</dd>
+<dt>{% if en %}Submitted fees{% else %}رسوم الطلبات المقدمة{% endif %}</dt><dd>{{projection.charged|egp}}</dd>
+<dt>{% if en %}Collected fees{% else %}الرسوم المحصلة{% endif %}</dt><dd>{{projection.paid|egp}}</dd>
+<dt>{% if en %}Outstanding on submitted requests{% else %}الرصيد غير المسدد للطلبات المقدمة{% endif %}</dt><dd>{{projection.due|egp}}</dd>
+<dt>{% if en %}Projected renewals without submission{% else %}تجديدات لم تُقدّم بعد{% endif %}</dt><dd>{{projection.future|egp}}
+{% if projection.club_count %}<div>{% if en %}Clubs{% else %}الهيئات{% endif %} · {{projection.club_count}} × {{projection.club_rate|egp}}</div>{% endif %}
+{% if projection.free_count %}<div>{% if en %}Free athletes{% else %}اللاعبون الأحرار{% endif %} · {{projection.free_count}} × {{projection.free_rate|egp}}</div>{% endif %}
+{% if projection.future %}{% if user.org_id or perms.registry.roster %}<a href="/roster/?season={{projection.season_id}}&amp;registration=unsubmitted{% if projection.org_id %}&amp;organization={{projection.org_id}}{% endif %}">{% if en %}View athletes{% else %}عرض اللاعبين{% endif %}</a>{% endif %}{% endif %}</dd>
+<dt>{% if en %}Outstanding submitted renewals{% else %}تجديدات مقدمة غير مسددة{% endif %}</dt><dd>{{projection.renewal_due|egp}}</dd>
+<dt>{% if en %}Remaining to complete renewal{% else %}المتبقي لاستكمال التجديد{% endif %}</dt><dd><strong>{{projection.remaining|egp}}</strong></dd></dl>
+<p>{% if en %}Projections include renewals still to be submitted. Only submitted charges are receivables.{% else %}التقدير يشمل التجديدات غير المقدمة، ولا يمثل دينًا مستحقًا.{% endif %}</p></article>

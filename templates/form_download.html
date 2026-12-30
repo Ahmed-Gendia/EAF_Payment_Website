@@ -1,0 +1,5 @@
+<aside class="form-guide">{% if official.template_id %}
+<a href="/file/{{official.template_id}}/">↓ {% if demo %}{% if en %}Download unofficial test form{% else %}تنزيل الاستمارة التجريبية غير الرسمية{% endif %}{% else %}{% if en %}Download official registration form{% else %}تنزيل استمارة القيد الرسمية{% endif %}{% endif %} (PDF)</a>
+<p>{% if en %}Download, complete and sign the form. Upload the signed copy under Official registration form before submission.{% else %}نزّل الاستمارة واملأ البيانات ووقّعها، ثم ارفع النسخة المكتملة والموقعة في خانة استمارة القيد الرسمية قبل إرسال الطلب.{% endif %}</p>
+{% else %}{% if en %}The official registration form PDF has not been configured. Contact the federation administrator.{% else %}لم يتم إعداد ملف استمارة القيد الرسمية بعد. يرجى التواصل مع الاتحاد ليضيف مسؤول النظام نموذج PDF المعتمد.{% endif %}{% endif %}
+</aside>

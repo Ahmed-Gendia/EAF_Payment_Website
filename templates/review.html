@@ -1,0 +1,31 @@
+{% extends "home.html" %}{% load portal %}{% block content %}{% for m in messages %}<aside>{{m}}</aside>{% endfor %}
+<h1>{% if en %}Registration request{% else %}طلب القيد والتجديد{% endif %} <bdi>{{b.ref}}</bdi></h1>
+<article><dl class="facts"><div><dt>{% if en %}Full name{% else %}اسم اللاعب بالكامل{% endif %}</dt><dd><bdi>{{i.athlete.name|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Registration number{% else %}رقم القيد{% endif %}</dt><dd><bdi>{{i.athlete|number|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}National ID{% else %}الرقم القومي{% endif %}</dt><dd><bdi>{{masked|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Organization{% else %}الهيئة{% endif %}</dt><dd><bdi>{% if b.org %}{{b.org}}{% else %}{% if en %}Free athlete{% else %}لاعب حر{% endif %}{% endif %}</bdi></dd></div>
+<div><dt>{% if en %}Gender{% else %}النوع{% endif %}</dt><dd><bdi>{{i.athlete.gender|state|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Date of birth{% else %}تاريخ الميلاد{% endif %}</dt><dd><bdi>{{i.athlete.birth|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Governorate{% else %}المحافظة{% endif %}</dt><dd><bdi>{{i.athlete.governorate|option|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Phone{% else %}الهاتف{% endif %}</dt><dd><bdi>{{i.athlete.phone|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Coach{% else %}المدرب{% endif %}</dt><dd><bdi>{{i.coach|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Education{% else %}المرحلة الدراسية{% endif %}</dt><dd><bdi>{{i.stage|option|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Season{% else %}الموسم الرياضي{% endif %}</dt><dd><bdi>{{i.season|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Request type{% else %}نوع الطلب{% endif %}</dt><dd><bdi>{% if b.selection %}{% if en %}Batch renewal{% else %}تجديد جماعي{% endif %}{% else %}{{i.kind|state}}{% endif %}</bdi></dd></div>
+<div><dt>{% if en %}Submitted on{% else %}تاريخ التقديم{% endif %}</dt><dd><bdi>{{b.submitted|default:"—"}}</bdi></dd></div>
+<div><dt>{% if en %}Registration status{% else %}حالة القيد{% endif %}</dt><dd><bdi>{{i.status|state|default:"—"}}</bdi></dd></div></dl>
+{% if previous and previous.coach != i.coach %}<p>{% if en %}Registered coach{% else %}المدرب المسجل{% endif %} {{previous.coach}} ← {% if en %}Requested{% else %}المطلوب{% endif %} {{i.coach}}</p>{% endif %}
+{% if previous and previous.stage != i.stage %}<p>{% if en %}Registered education{% else %}المرحلة المسجلة{% endif %} {{previous.stage|option}} ← {% if en %}Requested{% else %}المطلوب{% endif %} {{i.stage|option}}</p>{% endif %}
+{% if i|education_alert %}{% include "warning.html" %}{% endif %}{% if i.guardian %}<mark>{% if en %}Guardian verification required{% else %}يلزم التحقق من ولي الأمر{% endif %}</mark>{% endif %}</article>
+{% if perms.registry.documents or perms.registry.review %}<h2>{% if en %}Document review{% else %}مراجعة المستندات{% endif %}</h2>
+<div class="table-wrap"><table><thead><tr><th>{% if en %}Document{% else %}اسم المستند{% endif %}</th><th>{% if en %}Availability{% else %}التوافر{% endif %}</th><th>{% if en %}Review status{% else %}حالة المراجعة{% endif %}</th><th>{% if en %}View document{% else %}عرض المستند{% endif %}</th><th>{% if en %}Accept document{% else %}قبول المستند{% endif %}</th><th>{% if en %}Request replacement{% else %}طلب مستند مصحح{% endif %}</th></tr></thead>
+<tbody>{% for d in docs %}<tr><th scope="row">{{d.label|language}}</th><td>{% if d.file_id %}{% if en %}Uploaded{% else %}مرفوع{% endif %}{% else %}{% if en %}Missing{% else %}لم يُرفع{% endif %}{% endif %}</td><td>{{d.status|state}}</td><td>{% if d.file_id %}<a href="/file/{{d.file_id}}/" target="_blank" rel="noopener">{% if en %}View{% else %}عرض{% endif %}</a>{% else %}—{% endif %}</td>
+{% if edit and perms.registry.documents and d.status == "pending" and d.file_id %}<td><a href="/do/document/{{d.pk}}/?status=accepted">{% if en %}Accept{% else %}قبول{% endif %}</a></td>{% else %}<td>—</td>{% endif %}{% if edit and perms.registry.documents and d.file_id and d.status != "correction" %}<td><a href="/do/document/{{d.pk}}/?status=correction">{% if en %}Request correction{% else %}طلب تصحيح{% endif %}</a></td>{% else %}<td>—</td>{% endif %}</tr>{% empty %}<tr><td colspan="6">{% if en %}No required documents{% else %}لا توجد مستندات واجبة{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<article><h2>{% if en %}Corrections{% else %}التصحيحات{% endif %}</h2><p>{{i.question}} {{i.answer}}</p>{% if pending and perms.registry.correct %}<a href="/do/correct/{{i.pk}}/">{% if en %}Edit authorized application data{% else %}تعديل البيانات المصرح بها{% endif %}</a>{% endif %}
+{% if pending and perms.registry.review %} · <a href="/do/ask/{{i.pk}}/">{% if en %}Request additional information{% else %}طلب معلومات إضافية{% endif %}</a>{% endif %}</article>
+{% if show_money %}{% include "payment_summary.html" %}{% endif %}
+<details><summary>{% if en %}Administrative history{% else %}سجل المراجعة الإدارية{% endif %}</summary>{% for e in history %}<p>{{e.created}} · {{e.actor}} · {{e.action|operation}} · {{e.detail|public_text}}</p>
+{% if e.diff %}<table><thead><tr><th>{% if en %}Field{% else %}البيان{% endif %}</th><th>{% if en %}Previous value{% else %}قبل التعديل{% endif %}</th><th>{% if en %}Updated value{% else %}بعد التعديل{% endif %}</th></tr></thead><tbody>{% for label,old,new in e.diff %}<tr><th>{{label}}</th><td>{{old}}</td><td>{{new}}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% empty %}—{% endfor %}</details>
+{% if may_review and perms.registry.review %}<a class="block" href="/do/review/{{i.pk}}/">{% if en %}Verify identity and complete administrative review{% else %}التحقق من الهوية واعتماد المراجعة الإدارية{% endif %}</a>{% endif %}
+{% if final and perms.registry.finalize %}<a class="block" href="/do/finalize/{{i.pk}}/">{% if en %}Complete final registration approval{% else %}إتمام الاعتماد النهائي للقيد{% endif %}</a>{% endif %}{% endblock %}

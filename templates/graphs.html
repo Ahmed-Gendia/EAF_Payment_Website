@@ -1,0 +1,2 @@
+<div class="graphs">{% for c in charts %}<article><h3>{{c.title}} {{c.unit}}</h3>{% if c.empty %}<p>{% if en %}No values for these filters.{% else %}لا توجد قيم للعرض ضمن هذه الفلاتر.{% endif %}</p>{% else %}<div class="plot"><canvas data-graph="{{forloop.counter0}}" role="img" aria-label="{{c.title}}"></canvas></div>{% endif %}</article>{% endfor %}</div>
+{{charts|json_script:"graph-data"}}<script defer src="/static/chart.js"></script><script defer src="/static/analytics.js"></script>

@@ -1,0 +1,1 @@
+<div class="pages">{% if pages.has_previous %}<a href="{% querystring page=pages.previous_page_number %}">{% if en %}Previous{% else %}السابق{% endif %}</a>{% endif %} {{pages.number}} / {{pages.paginator.num_pages}} {% if pages.has_next %}<a href="{% querystring page=pages.next_page_number %}">{% if en %}Next{% else %}التالي{% endif %}</a>{% endif %}</div>

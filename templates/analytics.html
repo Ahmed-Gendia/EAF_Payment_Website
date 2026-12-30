@@ -1,0 +1,8 @@
+{% extends "home.html" %}{% block content %}
+<h1>{{page_title}}</h1>
+<nav class="tabs">{% for k,label in sections.items %}<a href="{% querystring section=k %}" {% if section == k %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}</nav>
+{% include "filters.html" %}<h2>{{title}}</h2>
+{% if show_money %}<p>{% if en %}Charges cover submitted requests only. Verified funds are allocated once per selected entry after full batch payment.{% else %}الرسوم تخص الطلبات المقدمة فقط. تحسب الرسوم لكل لاعب مختار مرة واحدة بعد مطابقة سداد الطلب كاملاً.{% endif %}</p>{% endif %}
+<div class="stats">{% for name,n,unit in metrics %}<article>{{name}}<strong>{% if unit %}{{n|floatformat:2}} {{unit}}{% else %}{{n}}{% endif %}</strong></article>{% endfor %}</div>
+{% include "graphs.html" %}
+{% if rows %}<details><summary>{% if en %}Breakdown{% else %}تفصيل النتائج{% endif %}</summary><table>{% for k,v in rows %}<tr><td class="ref">{{k}}</td><td>{{v}}</td></tr>{% endfor %}</table></details>{% endif %}{% endblock %}

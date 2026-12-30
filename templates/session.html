@@ -1,0 +1,11 @@
+{% if session_clock %}{{session_clock|json_script:"session-clock"}}
+<dialog id="session-dialog" aria-labelledby="session-title"><h2 id="session-title">{% if en %}Your session{% else %}جلسة العمل{% endif %}</h2>
+<p id="idle-message">{% if en %}Your session is ending soon. Extend it to continue working.{% else %}ستنتهي الجلسة قريبًا. يمكنك تمديدها إذا كنت تواصل العمل.{% endif %}</p>
+<button type="button" id="extend-session">{% if en %}Extend session{% else %}تمديد الجلسة{% endif %}</button>
+<form id="resume-session" hidden method="post" action="/session/resume/" autocomplete="off">{% csrf_token %}
+<p>{% if en %}Sign in again to continue on this page. Your form will not be submitted automatically.{% else %}أكد هويتك للمتابعة في هذه الصفحة. لن تُرسل بيانات النموذج تلقائيًا.{% endif %}</p>
+<label>{% if en %}Username{% else %}اسم المستخدم{% endif %}<input required name="username" autocomplete="username"></label>
+<label>{% if en %}Password{% else %}كلمة المرور{% endif %}<input required name="password" type="password" autocomplete="current-password"></label>
+{% if staff %}<label>{% if en %}Authentication code{% else %}رمز التحقق{% endif %}<input required name="otp" inputmode="numeric" autocomplete="one-time-code"></label>{% endif %}
+<p role="alert" hidden>{% if en %}Could not verify your original account. Check the credentials and try again.{% else %}تعذر تأكيد الهوية. تحقق من بيانات الحساب الأصلي وحاول مجددًا.{% endif %}</p>
+<button>{% if en %}Sign in again{% else %}تأكيد الهوية{% endif %}</button></form><a href="/">{% if en %}Leave page{% else %}مغادرة الصفحة{% endif %}</a></dialog><script defer src="/static/session.js"></script>{% endif %}

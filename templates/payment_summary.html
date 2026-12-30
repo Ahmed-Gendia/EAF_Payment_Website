@@ -1,0 +1,9 @@
+{% load portal %}<article><h2>{% if en %}Payment summary{% else %}ملخص السداد{% endif %}</h2>
+{% if b.group_payment %}<p>{% if en %}The following amounts cover the entire batch.{% else %}القيم التالية تخص الطلب كاملًا.{% endif %}</p>{% if i %}<p>{% if en %}This athlete’s fee{% else %}رسوم هذا اللاعب{% endif %} <strong>{{i.fee|egp}}</strong> · {% if en %}Confirmed for this athlete{% else %}المعتمد لهذا اللاعب{% endif %} <strong>{% if b.paid %}{{i.fee|egp}}{% else %}{{b.allocated|egp}}{% endif %}</strong></p>{% endif %}{% endif %}
+<dl class="facts">
+<div><dt>{% if en %}Required fees{% else %}الرسوم المطلوبة{% endif %}</dt><dd>{{b.total|egp}}</dd></div>
+<div><dt>{% if en %}Amount on payment evidence{% else %}المبلغ الوارد بإثبات السداد{% endif %}</dt><dd>{% if b.latest %}{{b.latest.amount|egp}}{% else %}{% if en %}No evidence{% else %}لا يوجد إثبات{% endif %}{% endif %}</dd></div>
+<div><dt>{% if en %}Financially confirmed{% else %}المبلغ المعتمد ماليًا{% endif %}</dt><dd>{{b.allocated|egp}}</dd></div>
+<div><dt>{% if en %}Required minus submitted{% else %}الفرق بين المبلغ المطلوب والمقدم{% endif %}</dt><dd>{% if b.latest %}{{b.difference|egp}}{% else %}—{% endif %}</dd></div>
+<div><dt>{% if en %}Payment status{% else %}حالة السداد{% endif %}</dt><dd>{% include "pay_state.html" %}{% if b.paid and not b.paid.receipt_id %} {% if en %}Awaiting official receipt{% else %}بانتظار الإيصال الرسمي{% endif %}{% endif %}</dd></div>
+<div><dt>{% if en %}Outstanding balance{% else %}الرصيد غير المسدد{% endif %}</dt><dd>{{b.due|egp}}</dd></div></dl></article>

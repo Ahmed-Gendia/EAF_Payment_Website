@@ -1,0 +1,20 @@
+{% extends "home.html" %}{% load portal l10n %}
+{% block content %}
+<h1>{% if multi %}{% if en %}Batch renewal{% else %}التجديد الجماعي{% endif %}{% else %}{% if en %}Individual renewal{% else %}تجديد لاعب{% endif %}{% endif %}</h1>
+<p>{{user.org}} · {{season}} · {% if en %}Per athlete{% else %}رسوم اللاعب{% endif %} <strong>{{price}} {% if en %}EGP{% else %}ج.م{% endif %}</strong></p>
+{% if has_records %}
+<form class="tools" id="filters">
+<label>{% if en %}Name or number{% else %}الاسم أو رقم القيد{% endif %}<input name="q" value="{{term}}"></label>
+<label>{% if en %}Gender{% else %}النوع{% endif %}<select name="gender"><option value="">{% if en %}All{% else %}الكل{% endif %}</option><option value="M" {% if gender == "M" %}selected{% endif %}>{% if en %}Male{% else %}ذكر{% endif %}</option><option value="F" {% if gender == "F" %}selected{% endif %}>{% if en %}Female{% else %}أنثى{% endif %}</option></select></label>
+<label>{% if en %}Renewal status{% else %}حالة التجديد{% endif %}<select name="status"><option value="">{% if en %}All{% else %}الكل{% endif %}</option>
+<option value="eligible" {% if status == "eligible" %}selected{% endif %}>{% if en %}Eligible{% else %}متاح للتجديد{% endif %}</option><option value="pending" {% if status == "pending" %}selected{% endif %}>{% if en %}Pending{% else %}قيد المراجعة{% endif %}</option><option value="approved" {% if status == "approved" %}selected{% endif %}>{% if en %}Approved{% else %}معتمد{% endif %}</option><option value="blocked" {% if status == "blocked" %}selected{% endif %}>{% if en %}Unavailable{% else %}غير متاح{% endif %}</option></select></label><button>{% if en %}Search{% else %}بحث{% endif %}</button></form>
+<form method="post" id="selection" data-price="{{price|unlocalize}}">{% csrf_token %}
+{% if multi %}<div class="tools"><button name="pick" value="all">{% if en %}Select all eligible matches{% else %}تحديد كل المؤهلين في نتائج البحث{% endif %}</button><button name="pick" value="clear">{% if en %}Clear all{% else %}إلغاء التحديد{% endif %}</button></div>{% endif %}
+<div class="table-wrap"><table><thead><tr><th>{% if en %}Select{% else %}اختيار{% endif %}</th><th>{% if en %}Athlete{% else %}اللاعب{% endif %}</th><th>{% if en %}Number{% else %}رقم القيد{% endif %}</th><th>{% if en %}Gender{% else %}النوع{% endif %}</th><th>{% if en %}Birth date{% else %}تاريخ الميلاد{% endif %}</th><th>{% if en %}Renewal status{% else %}حالة التجديد{% endif %}</th><th>{% if en %}Fee{% else %}الرسوم{% endif %}</th></tr></thead>
+<tbody>{% for a in rows %}<tr><td>{% if a.eligibility == "eligible" %}{% if multi %}<input type="checkbox" name="athletes" value="{{a.pk}}" aria-label="{{a.name}}" {% if a.pk|stringformat:"s" in selected %}checked{% endif %}>{% else %}<a href="?athlete={{a.pk}}">{% if en %}Select{% else %}اختيار{% endif %}</a>{% endif %}{% else %}—{% endif %}</td><td><a href="/athletes/{{a.pk}}/">{{a.name}}</a></td><td>{{a|number}}</td><td>{{a.gender|state}}</td><td>{{a.birth|date:"Y-m-d"}}</td><td>{{a.eligibility|state}}</td><td>{{price|egp}}</td></tr>{% empty %}<tr><td colspan="7">{% if en %}No matches.{% else %}لا توجد نتائج مطابقة.{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% if multi %}<aside aria-live="polite">{% if en %}Selected{% else %}عدد المختارين{% endif %} <b id="count">{{count}}</b> · {% if en %}Total{% else %}الإجمالي{% endif %} <b id="amount">{{total}}</b> {% if en %}EGP{% else %}ج.م{% endif %}</aside>
+<button name="pick" value="save">{% if en %}Save selection{% else %}حفظ الاختيارات{% endif %}</button> <button name="pick" value="create">{% if en %}Create renewal draft{% else %}إنشاء مسودة التجديد{% endif %}</button>
+<script defer src="/static/selection.js"></script>{% endif %}</form>
+{% include "pagination.html" with pages=rows %}
+{% else %}<article>{% if en %}There are no registered athletes in this organization.{% else %}لا يوجد لاعبون مقيدون بهذه الهيئة الرياضية.{% endif %}</article>{% endif %}
+{% endblock %}

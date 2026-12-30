@@ -1,0 +1,4 @@
+{% if b.payable %}<a class="block pay-now" href="/do/payment/{{b.pk}}/">{% if en %}Pay fees{% else %}سداد الرسوم{% endif %}</a>
+{% elif b.blocked %}{% if b.can_split %}<aside>{% if en %}Some athletes still need administrative approval.{% else %}لا يمكن استكمال السداد الجماعي لعدم استيفاء بعض اللاعبين للشروط الإدارية.{% endif %}</aside>{% endif %}
+{% for entry in b.blocked %}<p>{{entry.athlete}} — {{entry.blocker}}</p>{% endfor %}
+{% if b.can_split %}<a href="/payments/select/">{% if en %}Edit payment selection{% else %}تعديل قائمة السداد{% endif %}</a>{% endif %}{% endif %}

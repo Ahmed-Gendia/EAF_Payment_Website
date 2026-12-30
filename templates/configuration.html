@@ -1,0 +1,6 @@
+{% extends "home.html" %}{% load portal %}{% block content %}
+<h1>{{title}}</h1>{% for m in messages %}<aside>{{m}}</aside>{% endfor %}
+{% if templates %}<a href="/settings/">{% if en %}Back to settings{% else %}العودة إلى الإعدادات{% endif %}</a>
+<p>{% if en %}Upload only approved PDFs. Upload requirements are managed separately.{% else %}ارفع نسخة PDF المعتمدة فقط. تُدار شروط إلزام المستندات بصورة مستقلة.{% endif %}</p>
+{% for p in policies %}<article><h2>{{p.name|language}}</h2>{% if p.template_id and p.enabled %}<a href="/file/{{p.template_id}}/">{% if en %}View template{% else %}عرض النموذج{% endif %}</a>{% else %}{% if en %}No published PDF{% else %}لا يوجد نموذج متاح{% endif %}{% endif %} · <a href="/do/template/{{p.pk}}/">{% if en %}Upload or replace official PDF{% else %}رفع أو استبدال النموذج الرسمي{% endif %}</a></article>{% endfor %}
+{% else %}<article><a href="/settings/templates/">{% if en %}Official document templates{% else %}نماذج المستندات الرسمية{% endif %}</a></article><article><a href="/control/registry/requirement/">{% if en %}Document requirements{% else %}شروط المستندات المطلوبة{% endif %}</a></article><article><a href="/control/">{% if en %}System administration{% else %}إدارة النظام{% endif %}</a></article>{% endif %}{% endblock %}

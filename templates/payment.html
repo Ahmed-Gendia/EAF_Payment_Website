@@ -1,0 +1,14 @@
+{% load portal %}<article class="transfer"><small><bdi>{{request_batch.ref}}</bdi> · {{request_batch.season}}</small>
+<h1>{% if en %}Pay fees{% else %}سداد الرسوم{% endif %}</h1>
+<p>{% if user.org %}{{user.org}}{% else %}{{request_batch.lines.0.athlete.name}}{% endif %} · {% if en %}Athletes{% else %}عدد اللاعبين{% endif %} {{request_batch.lines|length}}</p>
+{% include "pay_lines.html" with b=request_batch %}
+<p class="pay-total">{% if en %}Total required{% else %}إجمالي المبلغ المطلوب{% endif %} <strong>{{request_batch.total|egp}}</strong></p>
+{% if demo %}<aside>{% if en %}Training only. Do not transfer money.{% else %}تجربة فقط. لا تحوّل أموالًا حقيقية.{% endif %}</aside>{% endif %}
+{% for bank in banks %}<h2>{{bank.name}}</h2>
+<p>{% if en %}Account number{% else %}رقم الحساب{% endif %} <bdi id="account-{{bank.pk}}">{{bank.account}}</bdi> <button type="button" data-copy="account-{{bank.pk}}">{% if en %}Copy{% else %}نسخ{% endif %}</button></p>
+{% if bank.beneficiary %}<p>{% if en %}Beneficiary{% else %}اسم المستفيد{% endif %} {{bank.beneficiary}}</p>{% else %}<aside>{% if en %}Beneficiary not confirmed. Do not transfer funds.{% else %}لم يؤكد الاتحاد اسم المستفيد بعد. لا تحوّل أموالًا.{% endif %}</aside>{% endif %}
+<details open><summary>{% if en %}InstaPay instructions{% else %}خطوات التحويل عبر InstaPay{% endif %}</summary>
+{% if en and bank.instructions_en %}{{bank.instructions_en|linebreaksbr}}{% elif not en and bank.instructions %}{{bank.instructions|linebreaksbr}}{% else %}
+<ol><li>{% if en %}Open InstaPay.{% else %}افتح تطبيق InstaPay.{% endif %}</li><li>{% if en %}Choose bank account transfer.{% else %}اختر التحويل إلى حساب بنكي.{% endif %}</li><li>{% if en %}Select{% else %}اختر{% endif %} {{bank.name}}.</li><li>{% if en %}Enter the account number above.{% else %}أدخل رقم الحساب الموضح.{% endif %}</li><li>{% if en %}Verify the beneficiary before confirmation.{% else %}تحقق من اسم المستفيد قبل تأكيد التحويل.{% endif %}</li><li>{% if en %}Transfer the full total.{% else %}قم بتحويل إجمالي المبلغ المطلوب بالكامل.{% endif %}</li><li>{% if en %}Save the transaction details.{% else %}احتفظ بصورة تفاصيل المعاملة المالية.{% endif %}</li><li>{% if en %}Upload evidence and enter the transaction reference.{% else %}ارفع صورة التحويل وأدخل الرقم المرجعي للمعاملة.{% endif %}</li></ol>{% endif %}</details>
+{% empty %}<aside>{% if en %}No confirmed account is available. Contact the federation.{% else %}لا يوجد حساب معتمد متاح. راجع الاتحاد.{% endif %}</aside>{% endfor %}
+</article><script defer src="/static/payment.js"></script>

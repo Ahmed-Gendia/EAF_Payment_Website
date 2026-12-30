@@ -1,0 +1,7 @@
+<!doctype html><html dir="{% if en %}ltr{% else %}rtl{% endif %}" lang="{% if en %}en{% else %}ar{% endif %}"><head><meta charset="utf-8"><title>EAF · {{title}}</title>
+<style>@page{margin:16mm}body{max-width:900px;margin:auto;font:14px/1.55 Arial;color:#152b46}h1{border-top:5px solid #bc1735}table{width:100%;border-collapse:collapse}tr{break-inside:avoid}td{padding:4px;border-bottom:1px solid #d2dfe8;white-space:pre-wrap;overflow-wrap:anywhere}td:last-child{font-weight:bold;text-align:end}tr:nth-child(odd){background:#f0f5f9}h3{break-after:avoid;margin:10px 0 6px}section{break-inside:avoid}footer{margin:16px 0} @media print{button{display:none}}</style></head>
+<body><h1>EAF · {{title}}</h1><p>{{generated}}</p>{% for k,v in summary %}<span>{{k}} · {{v}}　</span>{% endfor %}
+<h3>{% if en %}Key figures{% else %}المؤشرات{% endif %}</h3><table>{% for k,v,u in metrics %}<tr><td>{{k}}</td><td>{% if u %}{{v|floatformat:2}} {{u}}{% else %}{{v}}{% endif %}</td></tr>{% endfor %}</table>
+{% for c in charts %}<section><h3>{{c.title}} {{c.unit}}</h3><table>{% for k,v in c.pairs %}<tr><td>{{k}}</td><td>{% if c.unit %}{{v|floatformat:2}}{% else %}{{v}}{% endif %}</td></tr>{% empty %}—{% endfor %}</table></section>{% endfor %}
+{% if rows %}<h3>{% if en %}Breakdown{% else %}التفاصيل{% endif %}</h3><table>{% for k,v in rows %}<tr><td>{{k}}</td><td>{{v}}</td></tr>{% endfor %}</table>{% endif %}
+{% if printing %}<button id="print">{% if en %}Print{% else %}طباعة{% endif %}</button><script src="/static/print.js"></script>{% endif %}</body></html>

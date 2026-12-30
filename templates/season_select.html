@@ -1,0 +1,1 @@
+<label>{% if en %}Season{% else %}الموسم{% endif %}<select name="season">{% if tab == "history" %}<option value="all" {% if not season %}selected{% endif %}>{% if en %}All seasons{% else %}كل المواسم{% endif %}</option>{% endif %}{% for year in seasons %}<option value="{{year.pk}}" {% if year.pk == season.pk %}selected{% endif %}>{{year}}</option>{% endfor %}</select></label>
