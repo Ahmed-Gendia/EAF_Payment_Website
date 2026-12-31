@@ -69,9 +69,9 @@ def claims(r):
         20,
     ).get_page(r.GET.get("claim_page"))
     for c in rows:
-        c.match = Athlete.objects.filter(
-            digest=c.digest, identifier__value=c.number
-        ).first()
+        from .services import historical_match
+
+        c.match = historical_match(c)
         c.masked = masked(c.match)
     return rows
 
@@ -221,8 +221,12 @@ def finance(r, ref):
     inspect_batch(b)
     conflict = any(
         reference_conflict(p.reference.strip(), p.pk)
-        for p in b.attempts if p.status in ("pending", "verified")
+        for p in b.attempts
+        if p.status in ("pending", "verified")
     )
+    for payment in b.attempts:
+        if payment.receipt_id:
+            payment.upload = Event.objects.filter(action="receipt", target=str(payment.pk)).select_related("actor").order_by("-pk").first()
     log(r, "open finance", b)
     source = r.GET.get("from")
     return render(
@@ -291,6 +295,14 @@ def controls(r, tab, comparison=None):
                 widget=forms.Select(attrs={"class": "searchable"} if search else {}),
             )
 
+    from .models import Region
+
+    field(
+        "region",
+        "منطقة ألعاب القوى",
+        "Athletics region",
+        [(x.name, x.name) for x in Region.objects.order_by("name")],
+    )
     field("season", "الموسم", "Season", [(s.name, s.name) for s in seasons])
     field(
         "organization",
@@ -381,6 +393,7 @@ def filtered(form, tab):
     for k, lookup in [
         ("season", "season__name"),
         ("organization", "org__name"),
+        ("region", "org__region"),
         ("start", "submitted__date__gte"),
         ("end", "submitted__date__lte"),
         ("batch", "ref__icontains"),
@@ -528,6 +541,8 @@ def queue(r, tab):
             drafts = drafts.filter(season__name=d["season"])
         if d.get("organization"):
             drafts = drafts.filter(batch__org__name=d["organization"])
+        if d.get("region"):
+            drafts = drafts.filter(batch__org__region=d["region"])
         if d.get("athlete"):
             drafts = drafts.filter(athlete__name__icontains=d["athlete"])
         if d.get("batch"):
@@ -542,7 +557,7 @@ def queue(r, tab):
             else None
         )
         if season:
-            extra["projection"] = forecast(season, org)
+            extra["projection"] = forecast(season, org, d.get("region"))
     return render(
         r, "queue.html", dict(tab=tab, money=money, pages=pages, filters=form, **extra)
     )

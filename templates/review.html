@@ -1,4 +1,4 @@
-{% extends "home.html" %}{% load portal %}{% block content %}{% for m in messages %}<aside>{{m}}</aside>{% endfor %}
+{% extends "home.html" %}{% load portal %}{% block content %}{% if i.athlete.historicalregistration.needs_update and perms.registry.correct %}<aside><a href="/identity/{{i.pk}}/">{% if en %}Data update required{% else %}البيانات تحتاج إلى تحديث{% endif %}</a></aside>{% endif %}{% for m in messages %}<aside>{{m}}</aside>{% endfor %}
 <h1>{% if en %}Registration request{% else %}طلب القيد والتجديد{% endif %} <bdi>{{b.ref}}</bdi></h1>
 <article><dl class="facts"><div><dt>{% if en %}Full name{% else %}اسم اللاعب بالكامل{% endif %}</dt><dd><bdi>{{i.athlete.name|default:"—"}}</bdi></dd></div>
 <div><dt>{% if en %}Registration number{% else %}رقم القيد{% endif %}</dt><dd><bdi>{{i.athlete|number|default:"—"}}</bdi></dd></div>

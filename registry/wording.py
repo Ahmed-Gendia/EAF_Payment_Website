@@ -10,8 +10,8 @@ actions = {
         "Draft created. Complete the documents before submission.",
     ),
     "renew": (
-        "تأكيد التجديد",
-        "Confirm renewal",
+        "تجديد القيد",
+        "Registration renewal",
         "أضيف التجديد إلى المسودة.",
         "Renewal added to draft.",
     ),
@@ -39,17 +39,11 @@ actions = {
         "تم تحديث الملف.",
         "Profile updated.",
     ),
-    "refresh": (
-        "تحديث الرسوم",
-        "Refresh fees",
-        "تم تحديث رسوم المسودة.",
-        "Draft fees refreshed.",
-    ),
     "submit": (
         "تأكيد الإجمالي وإرسال الطلب",
         "Confirm total and submit",
-        "تم تقديم الطلب. يتاح السداد بعد الاعتماد الإداري.",
-        "Application submitted. Payment opens after administrative approval.",
+        "تم تقديم الطلب. يمكنك الآن سداد الرسوم.",
+        "Application submitted. Payment is available now.",
     ),
     "upload": (
         "رفع المستند",

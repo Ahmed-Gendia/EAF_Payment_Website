@@ -2,7 +2,7 @@
 (()=>{
  const dialog=document.querySelector('#session-dialog'),form=document.querySelector('#resume-session');
  const extend=document.querySelector('#extend-session'),warning=document.querySelector('#idle-message');
- const sensitive=/^\/(control|settings|cases|review|do)\//.test(location.pathname)&&!!form.elements.otp;
+ const sensitive=/^\/(control|settings|cases|identity|delegations|review|do)\//.test(location.pathname)&&!!form.elements.otp;
  let state,deadline,absolute,fresh,last,timer,locked=false,busy=false;
  function show(lock){
    locked=lock;

@@ -11,15 +11,22 @@ def registered(q, s):
     q = q.filter(Exists(Identifier.objects.filter(athlete=OuterRef("pk"))))
     if s and not s.active:
         q = q.filter(
-            pk__in=Item.objects.filter(
-                season__start__lte=s.start, approved__isnull=False
-            ).values("athlete")
+            Q(
+                pk__in=Item.objects.filter(
+                    season__start__lte=s.start, approved__isnull=False
+                ).values("athlete")
+            )
+            | Q(historicalregistration__season__lte=s.start.year)
         )
     return q
 
 
 def unassigned():
     return Q(
+        pk__in=Athlete.objects.filter(
+            historicalregistration__pending_affiliation=True
+        ).values("pk")
+    ) | Q(
         org=None,
         pk__in=Case.objects.filter(category="exclude", status="approved").values(
             "athlete"
@@ -30,7 +37,11 @@ def unassigned():
 def renewals(s, org=None):
     if not s:
         return Athlete.objects.none()
-    q = registered(Athlete.objects.all(), s).exclude(unassigned())
+    q = (
+        registered(Athlete.objects.all(), s)
+        .exclude(unassigned())
+        .exclude(historicalregistration__next_season__gt=s.start.year)
+    )
     if org:
         q = q.filter(org=org)
     return (
@@ -63,11 +74,13 @@ def finance_batches(s, org=None):
     return q.prefetch_related("item_set", "payment_set")
 
 
-def forecast(s, org=None):
+def forecast(s, org=None, region=None):
     from .operations import payments
 
     charged = paid = future = zero = Decimal("0.00")
     sources = finance_batches(s, org)
+    if region:
+        sources = sources.filter(org__region=region)
     free_count = club_count = 0
     renewal_charges = renewal_paid = zero
     for batch in sources:
@@ -81,6 +94,8 @@ def forecast(s, org=None):
                     renewal_paid += item.fee
     if s and s.active:
         missing = unsubmitted(s, org)
+        if region:
+            missing = missing.filter(org__region=region)
         free_count = missing.filter(org=None).count()
         club_count = missing.exclude(org=None).count()
         future = free_count * s.free_renew + club_count * s.club_renew
@@ -156,11 +171,20 @@ def overview(u, s):
             Athlete.objects.filter(org=org) if org else Athlete.objects.all(), s
         )
         current = base.filter(
-            pk__in=Item.objects.filter(season=s, approved__isnull=False).values(
-                "athlete"
+            Q(
+                pk__in=Item.objects.filter(season=s, approved__isnull=False).values(
+                    "athlete"
+                )
             )
+            | Q(historicalregistration__season=s.start.year)
         ).count()
         remaining = outstanding_roster(s, org).count()
+        metric(
+            "اللاعبون المجددون",
+            "Renewed players",
+            items.filter(kind="renew", approved__isnull=False).count(),
+            "/roster/?renewal=renewed",
+        )
         metric("إجمالي اللاعبين", "Registered athletes", base.count(), "/roster/")
         metric(
             "ساري القيد بالموسم",
@@ -198,9 +222,15 @@ def overview(u, s):
             "/?view=payments&paid=1" if org else "/?view=transactions&status=verified",
         )
         metric(
-            "المتبقي لاستكمال التجديد",
-            "Remaining to renew",
-            egp(amounts["remaining"]),
+            "رسوم الطلبات غير المسددة",
+            "Outstanding submitted fees",
+            egp(amounts["due"]),
+            "/?view=payments" if org else "/?view=transactions",
+        )
+        metric(
+            "إيراد تجديد محتمل لطلبات لم تقدم",
+            "Potential unsubmitted renewals",
+            egp(amounts["future"]),
             (
                 "/?view=payments&projection=1"
                 if org
@@ -211,7 +241,7 @@ def overview(u, s):
             "رسوم التجديد",
             "Renewal fees",
             [tr("المحصل", "Collected"), tr("المتبقي", "Remaining")],
-            [amounts["renewal_paid"], amounts["remaining"]],
+            [amounts["renewal_paid"], amounts["renewal_due"]],
             True,
         )
     if org or can(u, "issue") or can(u, "deliver"):
@@ -236,7 +266,7 @@ def overview(u, s):
         graph(
             "تسليم الكارنيهات",
             "Card delivery",
-            [tr("تم التسليم", "Delivered"), tr("جاهز للتسليم", "Ready")],
+            [tr("تم التسليم", "Delivered"), tr("لم يتم التسليم", "Ready")],
             [count, len(issued) - count],
         )
     return metrics, charts

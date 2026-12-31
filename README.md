@@ -1,4 +1,6 @@
-See [Payment release](Payment-release.md) for current approval order, permissions and tests. Earlier release notes describe previous builds.
+**Current release** • [Historical registration and club delegation](Legacy-release.md) supersedes earlier import counts and delegation guidance.
+
+Start with [Official import and payment-first release](Official-release.md) for current policy, testing and deployment. Earlier release notes describe previous builds.
 
 # EAF Digital Athlete Registration & Management System
 ## منظومة القيد وإدارة شؤون اللاعبين الإلكترونية

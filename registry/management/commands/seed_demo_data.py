@@ -135,7 +135,7 @@ class Command(BaseCommand):
             **common,
         )
         current = Season.objects.create(
-            name="DEMO ACTIVE",
+            name="DEMO ACTIVE",delegation_open=True,
             active=True,
             start=today - datetime.timedelta(days=5),
             end=today + datetime.timedelta(days=365),

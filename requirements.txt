@@ -2,7 +2,7 @@ Django==5.2.20
 pyotp==2.12.5
 cryptography==50.0.2
 Pillow==13.0.0
-pypdf==6.21.4
+pypdf==7.4.2
 openpyxl==3.1.5
 tzdata==2026.6
-
+defusedxml==0.7.1

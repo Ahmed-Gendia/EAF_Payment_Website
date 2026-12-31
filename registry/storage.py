@@ -32,7 +32,7 @@ def store(upload, pdf=False):
         elif not pdf and upload.name.lower().endswith((".jpg", ".jpeg", ".png")):
             from PIL import Image
 
-            im = Image.open(io.BytesIO(data))
+            im = Image.open(io.BytesIO(data),formats=("JPEG","PNG"))
             if im.format not in ["JPEG", "PNG"] or im.width * im.height > 12000000:
                 raise ValueError
             buf = io.BytesIO()

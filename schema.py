@@ -40,9 +40,18 @@ for name, (perm, label, fields) in actions.items():
             )
         props[k] = p
     if name == "payment":
-        props["reference"]["description"] = "Exact original bank reference, including leading zeros."
-        props["confirm"] = dict(type="boolean", description="Required true for a group after reviewing all fees and the total.")
-        props["confirmed_items"] = dict(type="array", items=dict(type="string"), description="Repeat once per application ID in the confirmed group.")
+        props["reference"][
+            "description"
+        ] = "Exact original bank reference, including leading zeros."
+        props["confirm"] = dict(
+            type="boolean",
+            description="Required true for a group after reviewing all fees and the total.",
+        )
+        props["confirmed_items"] = dict(
+            type="array",
+            items=dict(type="string"),
+            description="Repeat once per application ID in the confirmed group.",
+        )
     body = dict(
         type="object",
         properties=props,

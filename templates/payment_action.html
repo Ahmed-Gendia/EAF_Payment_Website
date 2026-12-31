@@ -1,4 +1,11 @@
-{% if b.payable %}<a class="block pay-now" href="/do/payment/{{b.pk}}/">{% if en %}Pay fees{% else %}سداد الرسوم{% endif %}</a>
-{% elif b.blocked %}{% if b.can_split %}<aside>{% if en %}Some athletes still need administrative approval.{% else %}لا يمكن استكمال السداد الجماعي لعدم استيفاء بعض اللاعبين للشروط الإدارية.{% endif %}</aside>{% endif %}
+{% if b.payable %}<a class="block pay-now" href="/do/payment/{{b.pk}}/">{% if en %}Resume payment{% else %}استكمال السداد{% endif %}</a>
+{% if b.cancel_allowed %}<details class="cancel" id="cancel-{{b.pk}}" {% if request.GET.q == b.ref %}open{% endif %}><summary>{% if en %}Cancel request{% else %}إلغاء الطلب{% endif %}</summary>
+<form method="post" action="/renewals/{{b.pk}}/cancel/">{% csrf_token %}
+{% for i in b.lines %}<input type="hidden" name="lines" value="{{i.pk}}">
+{% if b.lines|length > 1 %}<label><input type="checkbox" name="remove" value="{{i.pk}}"> {{i.athlete.name}} · {{i.fee}}</label>{% endif %}{% endfor %}
+<p><label><input type="checkbox" name="no_transfer" value="yes" required> {% if en %}I confirm no transfer has been made.{% else %}أؤكد عدم إجراء أي تحويل مالي لهذا الطلب.{% endif %}</label></p>
+{% if b.lines|length > 1 %}<button>{% if en %}Remove selected{% else %}إزالة المحددين{% endif %}</button>{% endif %}
+<button name="all" value="yes">{% if en %}Cancel entire request{% else %}إلغاء الطلب بالكامل{% endif %}</button></form></details>{% endif %}
+{% elif b.blocked %}{% if b.can_split %}<aside>{% if en %}Check eligibility for this group.{% else %}راجع بيانات اللاعبين قبل السداد الجماعي.{% endif %}</aside>{% endif %}
 {% for entry in b.blocked %}<p>{{entry.athlete}} — {{entry.blocker}}</p>{% endfor %}
 {% if b.can_split %}<a href="/payments/select/">{% if en %}Edit payment selection{% else %}تعديل قائمة السداد{% endif %}</a>{% endif %}{% endif %}

@@ -63,6 +63,10 @@ def candidates(q, s):
                     then=Value("pending"),
                 ),
                 When(open_exclusion(), then=Value("blocked")),
+                When(
+                    historicalregistration__next_season__gt=s.start.year if s else 0,
+                    then=Value("blocked"),
+                ),
                 When(state="active", then=Value("eligible")),
                 default=Value("blocked"),
                 output_field=m.CharField(),
@@ -109,6 +113,8 @@ def template_allowed(p):
 
 
 def rules(i):
+    if not i.athlete.birth:
+        return {}
     years = age(
         i.athlete.birth, timezone.localtime((i.origin or i.batch).created).date()
     )
@@ -156,6 +162,8 @@ def rules(i):
 
 
 def education_warning(a, stage):
+    if not a.birth:
+        return False
     option = Option.objects.filter(category="stage", name=stage).first()
     years = age(a.birth, timezone.localdate())
     return bool(
@@ -199,6 +207,10 @@ def sync_documents(i, correction=False):
 
 
 def documents_ready(i, final=False):
+    if getattr(
+        getattr(i.athlete, "historicalregistration", None), "needs_update", False
+    ):
+        return False
     docs = applicable(i)
     if not set(rules(i)).issubset({d.label for d in docs}):
         return False

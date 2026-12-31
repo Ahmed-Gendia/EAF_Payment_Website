@@ -1,0 +1,5 @@
+[Service]
+Type=oneshot
+User=eafbackup
+EnvironmentFile=/etc/eaf/backup.env
+ExecStart=/bin/bash /srv/eaf/current/deploy/monitor.sh

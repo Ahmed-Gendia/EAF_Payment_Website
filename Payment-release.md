@@ -1,3 +1,5 @@
+# Archived • superseded by Official-release.md
+
 # EAF | Administrative approval before payment
 
 ## What changed

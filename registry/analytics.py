@@ -64,12 +64,17 @@ def dataset(batches, d, section, financial):
     remaining = len({i.athlete_id for i in items if i.kind == "renew"} - renew)
     projection = None
     if broad and season and season.active:
-        remaining = outstanding_roster(season, club).count()
+        pending_roster = outstanding_roster(season, club)
+        if d.get("region"):
+            pending_roster = pending_roster.filter(org__region=d["region"])
+        remaining = pending_roster.count()
         if section == "finance":
-            projection = forecast(season, club)
+            projection = forecast(season, club, d.get("region"))
     if section == "people":
         people = registered(Athlete.objects.all(), season)
-        if not broad or (season and not season.active):
+        if d.get("region"):
+            people = people.filter(org__region=d["region"])
+        if not broad:
             people = people.filter(pk__in=athletes.keys())
         elif club:
             people = people.filter(org=club)
@@ -120,6 +125,8 @@ def dataset(batches, d, section, financial):
             new = new.filter(season=season)
         if club:
             new = new.filter(batch__org=club)
+        if d.get("region"):
+            new = new.filter(batch__org__region=d["region"])
         drafts = new.count()
     new_count = sum(i.kind == "new" for i in items) + drafts
     metric("admin history", "طلبات القيد الجديد", "New registrations", new_count)
@@ -136,7 +143,18 @@ def dataset(batches, d, section, financial):
             "New registration drafts included",
             drafts,
         )
-    metric("admin", "ساري القيد", "Current", len(approved))
+    historical = 0
+    if broad and season:
+        from .models import HistoricalRegistration
+
+        history = HistoricalRegistration.objects.filter(season=season.start.year)
+        if club:
+            history = history.filter(organization=club)
+        if d.get("region"):
+            history = history.filter(region__name=d["region"])
+        historical = history.count()
+    metric("admin", "ساري القيد", "Current", len(approved) + historical)
+    metric("admin people", "اللاعبون الذين تم تجديدهم", "Renewed players", len(renew))
     metric("admin", "قيد المراجعة", "Under review", len(items) - len(approved))
     metric("admin people", "لم يجددوا القيد", "Still to renew", remaining)
     if section == "people":
@@ -159,6 +177,8 @@ def dataset(batches, d, section, financial):
         "Awaiting verification",
         sum(b.payment_state == "pending" for b in batches),
     )
+    metric("finance", "اللاعبون المجددون", "Renewed players", len(renew))
+    metric("finance", "لم يجددوا القيد", "Still to renew", remaining)
     if projection:
         metric(
             "finance",
@@ -227,7 +247,7 @@ def dataset(batches, d, section, financial):
             "نوع الجهة",
             "Affiliation",
             Counter(
-                tr("هيئة", "Club") if a.org_id else free
+                tr("نادي", "Club") if a.org_id else free
                 for a in athletes.values()
                 if a.pk not in detached
             ),
@@ -280,7 +300,7 @@ def dataset(batches, d, section, financial):
         "Card delivery",
         {
             tr("تم التسليم", "Delivered"): final,
-            tr("جاهز للتسليم", "Ready"): len(cards) - final,
+            tr("لم يتم التسليم", "Ready"): len(cards) - final,
         },
         "doughnut",
     )

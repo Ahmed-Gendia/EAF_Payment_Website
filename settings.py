@@ -88,3 +88,14 @@ EMAIL_USE_TLS = True
 EMAIL_HOST_USER = os.getenv("SMTP_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 DEFAULT_FROM_EMAIL = os.getenv("SMTP_FROM", "")
+
+BANK_CONFIRMED = os.getenv("EAF_BANK_CONFIRMED") == "1"
+if STAGE:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_NAME = "__Host-eaf-session"
+    CSRF_COOKIE_NAME = "__Host-eaf-csrf"
+    SESSION_COOKIE_HTTPONLY = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    FILE_UPLOAD_TEMP_DIR = str(HOME / "private-tmp")
+    if not os.environ.get("SCANNER") or ALLOWED_HOSTS[0] == ALLOWED_HOSTS[1]:
+        raise RuntimeError("Configure separate hosts and a file scanner")

@@ -23,6 +23,18 @@ def run():
         import pyotp
 
         PortalTests.setUpTestData()
+        from registry.models import Region
+
+        PortalTests.s.delegation_open = True
+        PortalTests.s.save()
+        fake_region = Region.objects.create(name="منطقة اختبار")
+        Organization.objects.create(
+            name="Synthetic Directory",
+            region=fake_region.name,
+            sporting_region=fake_region,
+            code="EAF-0997",
+            active=False,
+        )
         from registry.workflow import sync_documents
 
         item = PortalTests.wait.item_set.get()

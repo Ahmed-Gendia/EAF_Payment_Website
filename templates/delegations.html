@@ -1,0 +1,24 @@
+{% extends "home.html" %}{% block content %}
+<h1>{% if password_form %}{{title}}{% elif en %}Club representative delegation{% else %}طلب تفويض مسؤول النادي{% endif %}</h1>
+{% if application %}<article><h2>{% if en %}Season{% else %}الموسم{% endif %} {{season.start.year|default:season}}</h2><form method="post" enctype="multipart/form-data">{% csrf_token %}{{application.non_field_errors}}{% for f in application %}<p>{{f.label_tag}}{{f}}{{f.errors}}</p>{% if f.name == "code" %}<label for="club-region">{% if en %}Athletics region{% else %}منطقة ألعاب القوى{% endif %}</label><input id="club-region" readonly>{% endif %}{% endfor %}<script defer src="/static/delegation.js"></script>
+<datalist id="clubs">{% for o in clubs %}<option data-region="{{o.region}}" value="{{o.code}} · {{o.name}}">{{o.region}}</option>{% endfor %}</datalist>
+<button>{% if en %}Submit delegation request{% else %}إرسال طلب التفويض{% endif %}</button></form></article>
+{% elif closed %}<aside>{% if en %}The directory or season is unavailable. Contact the Federation.{% else %}استقبال طلبات التفويض مغلق حاليًا. يرجى مراجعة الاتحاد.{% endif %}</aside>
+{% elif sent %}<aside>{% if en %}Under review. The Federation will contact you.{% else %}طلبك قيد المراجعة. سيتواصل معك الاتحاد بعد مراجعة التفويض.{% endif %} · {% if en %}Reference{% else %}رقم الطلب{% endif %} <bdi>{{reference}}</bdi></aside>
+{% elif password_form %}<article><h2>{% if en %}Replace your temporary password and sign in again{% else %}غيّر كلمة المرور المؤقتة ثم سجّل الدخول مجددًا{% endif %}</h2><form method="post">{% csrf_token %}{{password_form.as_p}}<button>{% if en %}Change password{% else %}تغيير كلمة المرور{% endif %}</button></form></article>
+{% elif temporary %}<article>{% if en %}Verify identity and share securely. Password expires in 24 hours.{% else %}سلّم البيانات للمسؤول بعد التحقق من هويته عبر قناة آمنة. كلمة المرور صالحة لمدة ٢٤ ساعة فقط.{% endif %}<p>{{issued.username}}</p><code dir="ltr">{{temporary}}</code></article>
+{% elif invalid %}<aside>{% if en %}Check the unique username and reason.{% else %}راجع اسم المستخدم والسبب.{% endif %}</aside>
+{% else %}{% for d in requests %}<article><h2>{{d.reference}} · {{d.org}} · {{d.org.code}} · {{d.season}}</h2>
+<p>{{d.org.region}} · {{d.representative}} · {{d.title}} · {{d.phone}} · {{d.email}}</p>
+<a href="/file/{{d.letter_id}}/">{% if en %}Delegation letter{% else %}خطاب التفويض الرسمي من النادي{% endif %}</a>
+<p>{{d.created}} · {% if en %}{{d.status}}{% else %}{{d.get_status_display}}{% endif %} · {{d.account.username}} · {{d.reviewer.username}} {{d.decided|default:""}} {{d.reason}}</p>
+{% if d.status != "rejected" and d.status != "revoked" %}<form method="post">{% csrf_token %}<input type="hidden" name="request" value="{{d.pk}}">
+<label>{% if en %}Reason{% else %}السبب{% endif %}<input name="reason" maxlength="400"></label>
+{% if not d.account_id %}<label>{% if en %}Username for approval{% else %}اسم المستخدم عند الاعتماد{% endif %}<input name="username" autocomplete="off"></label>
+<button name="decision" value="approved">{% if en %}Approve and issue account{% else %}اعتماد وإنشاء حساب{% endif %}</button>
+{% if d.status == "pending" %}<button name="decision" value="more">{% if en %}Request details{% else %}طلب استكمال{% endif %}</button>{% endif %}
+<button name="decision" value="rejected">{% if en %}Reject{% else %}رفض{% endif %}</button>
+{% else %}<button name="decision" value="reset">{% if en %}Reactivate and reissue{% else %}إعادة التفعيل بكلمة مرور مؤقتة{% endif %}</button>
+{% if d.status == "approved" %}<button name="decision" value="suspended">{% if en %}Suspend{% else %}تعليق{% endif %}</button>{% endif %}
+<button name="decision" value="revoked">{% if en %}Revoke{% else %}إلغاء التفويض{% endif %}</button>{% endif %}</form>{% endif %}</article>{% empty %}<p>{% if en %}No requests{% else %}لا توجد طلبات{% endif %}</p>{% endfor %}{% endif %}
+<a href="/">{% if en %}Home{% else %}الرئيسية{% endif %}</a>{% endblock %}

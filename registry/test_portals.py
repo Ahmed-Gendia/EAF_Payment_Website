@@ -36,7 +36,7 @@ class PortalTests(TestCase):
         cls.finance = User.objects.create(username="cashier", is_staff=True)
         cls.sec.groups.add(Group.objects.get(name="Secretariat"))
         cls.finance.groups.add(Group.objects.get(name="Finance"))
-        cls.bank = Bank.objects.create(name="Synthetic", account="NONE")
+        cls.bank = Bank.objects.create(name="Synthetic", account="NONE", beneficiary="Test beneficiary")
         cls.a = cls.historical(1, cls.org)
         cls.b = cls.historical(2, cls.org)
         cls.x = cls.historical(3, cls.other)
@@ -94,25 +94,339 @@ class PortalTests(TestCase):
         self.account = dict(username="applicant", password=secrets.token_urlsafe())
 
     def apply(self):
-        response = self.guest.post(
-            "/club/",
-            dict(
-                **self.account,
-                organization="Pending",
-                name="Authorized",
-                region="R",
-                address="Test street",
-                governorate="القاهرة",
-                national="30001010101234",
-                title="Official",
-                phone="123",
-                email="test@example.org",
-                file=pdf(),
-            ),
-            follow=True,
+        # Grandfathered pending applications remain reviewable after public signup retires.
+        from .storage import store
+
+        org = Organization.objects.create(
+            name="Pending", address="Test street", region="R", governorate="القاهرة"
         )
-        self.assertContains(response, pending_message())
-        return User.objects.get(username="applicant")
+        v = User.objects.create_user(
+            **self.account,
+            first_name="Authorized",
+            org=org,
+            is_active=False,
+            title="Official",
+            email="test@example.org",
+            phone="123",
+            authority=store(pdf()),
+            identity=cipher().encrypt(b"30001010101234"),
+        )
+        Approval.objects.create(applicant=v, organization=org)
+        return v
+
+    def test_seasonal_delegation(self):
+        self.s.new = self.s.renew = False
+        self.s.delegation_open = True
+        self.s.save()
+        self.org.code = "EAF-0999"
+        self.org.sporting_region = Region.objects.create(name="منطقة اختبار")
+        self.org.save()
+        data = dict(
+            code=self.org.code,
+            title="Admin",
+            phone="00000000000",
+            name="Test Club Representative Sample",
+            email="a@example.org",
+        )
+        self.assertNotContains(self.guest.get("/club/"), self.a.name)
+        for decision in ("rejected", "approved"):
+            self.assertContains(
+                self.guest.post("/club/", dict(data, file=pdf())), "قيد المراجعة"
+            )
+            row = Delegation.objects.latest("pk")
+            self.assertIsNone(row.account)
+            self.assertEqual(self.fin.get("/delegations/").status_code, 403)
+            self.assertEqual(self.xc.get(f"/file/{row.letter_id}/").status_code, 403)
+            self.assertEqual(self.super.get(f"/file/{row.letter_id}/").status_code, 200)
+            self.assertContains(self.super.get("/delegations/"), "EAF-0999")
+            response = self.super.post(
+                "/delegations/",
+                dict(
+                    request=row.pk,
+                    decision=decision,
+                    username="delegate",
+                    reason="Test",
+                ),
+            )
+            row.refresh_from_db()
+            self.assertEqual(row.status, decision)
+        temp = response.context["temporary"]
+        self.assertContains(
+            self.super.get(
+                "/directory/", dict(status="approved", region=self.org.region)
+            ),
+            "EAF-0999",
+        )
+        self.assertEqual(self.fin.get("/directory/").status_code, 403)
+        self.s.delegation_open = False
+        self.s.save()
+        self.assertNotContains(self.guest.get("/club/"), "EAF-0999")
+        auth = dict(username="delegate", password=temp)
+        self.assertEqual(self.guest.post("/", auth).url, "/first-password/")
+        self.assertEqual(self.guest.get("/roster/").url, "/first-password/")
+        first = self.guest.get("/first-password/")
+        self.assertContains(first, "تغيير كلمة المرور عند تسجيل الدخول لأول مرة", count=2)
+        self.assertNotContains(first, 'class="sidebar"')
+        self.assertContains(first, 'name="next" value="/first-password/"')
+        self.assertEqual(self.guest.get("/static/style.css").status_code, 200)
+        self.assertEqual(self.guest.get("/static/session.js").status_code, 200)
+        self.assertEqual(
+            self.guest.post("/api/v1/renew/0/", dict(athlete=self.a.pk)).status_code,
+            403,
+        )
+        pw = secrets.token_urlsafe()
+        self.assertEqual(
+            self.guest.post(
+                "/first-password/",
+                dict(old_password=temp, new_password1=pw, new_password2=pw),
+            ).status_code,
+            302,
+        )
+        self.assertEqual(self.guest.post("/", dict(auth, password=pw)).status_code, 302)
+        self.assertContains(self.guest.get("/roster/"), self.a.name)
+        self.assertEqual(self.guest.get(f"/athletes/{self.x.pk}/").status_code, 404)
+        self.super.post(
+            "/delegations/", dict(request=row.pk, decision="suspended", reason="Test")
+        )
+        self.assertEqual(self.guest.get("/roster/").status_code, 403)
+        self.assertFalse(User.objects.get(username="delegate").is_active)
+        self.super.post(
+            "/delegations/", dict(request=row.pk, decision="reset", reason="Test")
+        )
+        row.refresh_from_db()
+        self.assertTrue(operational(row.account))
+        row.expires = timezone.now() - datetime.timedelta(minutes=1)
+        row.save()
+        self.assertFalse(operational(User.objects.get(username="delegate")))
+        self.super.post(
+            "/delegations/", dict(request=row.pk, decision="revoked", reason="Test")
+        )
+        self.assertFalse(User.objects.get(username="delegate").is_active)
+        self.assertTrue(
+            Event.objects.filter(
+                action="delegation approved", actor=self.admin
+            ).exists()
+        )
+
+    def test_official_import(self):
+        from .official import ingest
+        from unittest.mock import patch
+        from .seasonal import outstanding_roster, forecast
+
+        self.s.start = datetime.date(2027, 1, 1)
+        self.s.end = datetime.date(2027, 12, 31)
+        self.s.override = True
+        self.s.save()
+        source = (
+            [
+                (
+                    2,
+                    (
+                        "00077",
+                        "Test",
+                        "'30001010999910",
+                        "ذكور",
+                        "A",
+                        "2000-01-01",
+                        "Club",
+                        "EAF-0901",
+                        "نادي",
+                        "منطقة اختبار",
+                        2026,
+                        "مقيد",
+                        2027,
+                    ),
+                )
+            ],
+            [(2, ("EAF-0901", "Club", "نادي", "منطقة اختبار", "Club", 1, None, None))],
+            [(2, ("منطقة اختبار",))],
+        )
+        with patch("registry.official.read", return_value=source):
+            self.assertEqual(ingest(None)[0]["created"], 1)
+            self.assertFalse(HistoricalRegistration.objects.exists())
+            self.assertEqual(ingest(None, True)[0]["created"], 1)
+            self.assertEqual(ingest(None, True)[0]["reused"], 1)
+            source[0].append((3, source[0][0][1]))
+            self.assertEqual(ingest(None)[0]["held"], 2)
+        row = HistoricalRegistration.objects.get()
+        self.assertEqual(row.number, "00077")
+        self.assertEqual(row.organization.code, "EAF-0901")
+        self.assertEqual(row.region.name, "منطقة اختبار")
+        self.assertEqual(row.season, 2026)
+        self.assertFalse(row.athlete.item_set.exists())
+        self.assertEqual(outstanding_roster(self.s, row.organization).count(), 1)
+        self.assertFalse(Batch.objects.filter(org=row.organization).exists())
+        self.assertContains(
+            self.fin.get("/reports/", {"section": "people", "region": row.region.name}),
+            "Club",
+        )
+        self.assertEqual(self.xc.get(f"/athletes/{row.athlete_id}/").status_code, 404)
+
+    def test_independent_legacy_review(self):
+        a = self.old
+        HistoricalRegistration.objects.create(
+            athlete=a,
+            number="004",
+            season=2026,
+            next_season=2027,
+            needs_update=True,
+            issues=["invalid ID"],
+        )
+        c = client(self.free)
+        call(c, "claim", number="004", national="30001010999910", file=pdf())
+        claim = Claim.objects.get()
+        data = dict(decision="approved", checked=True, reason="review")
+        call(self.staff, "link", claim, 400, **data)
+        call(self.staff, "link", claim, independent=True, **data)
+        a.refresh_from_db()
+        self.assertEqual(a.owner, self.free)
+        self.assertTrue(a.historicalregistration.needs_update)
+
+    def test_incomplete_legacy_payment_and_correction(self):
+        from unittest.mock import patch
+        from .official import ingest
+
+        self.s.start = datetime.date(2027, 1, 1)
+        self.s.end = datetime.date(2027, 12, 31)
+        self.s.override = True
+        self.s.save()
+        code = "EAF-0901"
+        source = (
+            [
+                (
+                    2,
+                    (
+                        "00177",
+                        "Test",
+                        "30000000999910",
+                        "ذكور",
+                        "A",
+                        "2000-01-01",
+                        "Club",
+                        code,
+                        "نادي",
+                        "منطقة اختبار",
+                        2026,
+                        "مقيد",
+                        2027,
+                    ),
+                ),
+                (
+                    3,
+                    (
+                        "00178",
+                        "Pending",
+                        "30001010999810",
+                        "ذكور",
+                        "A",
+                        "2000-01-01",
+                        "المشروع القومى للموهبه",
+                        "EAF-0140",
+                        "نادي",
+                        None,
+                        2026,
+                        "مقيد",
+                        2027,
+                    ),
+                ),
+            ],
+            [(2, (code, "Club", "نادي", "منطقة اختبار", "Club", 1, None, None))],
+            [(2, ("منطقة اختبار",))],
+        )
+        with patch("registry.official.read", return_value=source):
+            self.assertEqual(ingest(None, True)[0]["created"], 2)
+            self.assertEqual(ingest(None, True)[0]["created"], 0)
+        self.assertFalse(Organization.objects.filter(code="EAF-0140").exists())
+        self.assertTrue(
+            HistoricalRegistration.objects.get(number="00178").pending_affiliation
+        )
+        h = HistoricalRegistration.objects.get(number="00177")
+        self.assertTrue(h.needs_update)
+        u = User.objects.create_user(username="replacement", org=h.organization)
+        from .storage import store
+
+        Delegation.objects.create(
+            account=u,
+            season=self.s,
+            org=h.organization,
+            letter=store(pdf()),
+            status="approved",
+        )
+        club = client(u)
+        self.assertContains(club.get("/roster/"), "البيانات تحتاج إلى تحديث")
+        item = Item.objects.get(pk=call(club, "renew", athlete=h.athlete_id))
+        b = item.batch
+        call(club, "submit", b, total=b.total)
+        self.assertContains(club.get("/?view=requests"), "/identity/")
+        fields = dict(
+            reference="000Legacy",
+            date=today,
+            method="Transfer",
+            bank=self.bank.pk,
+            amount=b.total,
+        )
+        p = Payment.objects.get(pk=call(club, "payment", b, file=photo(), **fields))
+        call(self.fin, "verify", p, checked=True, received=b.total)
+        call(self.fin, "receipt", p, file=pdf())
+        call(self.staff, "review", item, 400, checked=True)
+        call(self.staff, "finalize", item, 400, checked=True)
+        call(self.staff, "issue", item, 400, file=pdf())
+        url = f"/identity/{item.pk}/"
+        self.assertEqual(self.xc.get(url).status_code, 403)
+        for n in ("30001010000134", "30001010999910"):
+            res = club.post(url, dict(name="Test", national=n, proof=pdf()))
+            self.assertEqual(res.status_code, 302)
+            req = IdentityUpdate.objects.latest("pk")
+            self.assertEqual(self.xc.get(f"/file/{req.proof_id}/").status_code, 403)
+            self.assertContains(self.staff.get(url), n)
+            data = dict(
+                proposal=req.pk, decision="approved", reason="test", verified=True
+            )
+            res = self.staff.post(url, data)
+            if n.endswith("134"):
+                self.assertContains(res, "تعارض")
+                self.staff.post(url, dict(data, decision="returned"))
+            else:
+                self.assertEqual(res.status_code, 302)
+        h.refresh_from_db()
+        self.assertFalse(h.needs_update)
+        self.assertEqual(
+            cipher().decrypt(h.athlete.identity).decode(), "30001010999910"
+        )
+        self.assertIn("30000000999910", cipher().decrypt(h.original).decode())
+        self.assertEqual(h.athlete.identifier_set.get().value, "00177")
+        self.assertTrue(
+            Event.objects.get(action="identity approved", actor=self.sec).changes
+        )
+        call(club, "payment", b, 403, file=photo(), **fields)
+        self.assertEqual(b.payment_set.get().status, "verified")
+        call(
+            self.staff,
+            "correct",
+            item,
+            name="لاعب اختبار محلي تجريبي",
+            phone="00000000000",
+            governorate="القاهرة",
+            stage="خريج",
+            coach="Test",
+            reason="Missing details",
+        )
+        item.refresh_from_db()
+        self.assertTrue(applicable(item))
+        for doc in item.document_set.all():
+            if doc.label not in rules(item):
+                call(club,"upload",doc,403,file=pdf())
+                continue
+            call(club, "upload", doc, file=photo() if doc.label == PHOTO else pdf())
+            call(self.staff, "document", doc, status="accepted")
+        call(self.staff, "review", item, checked=True)
+        call(self.staff, "finalize", item, checked=True)
+        call(self.staff, "issue", item, file=pdf())
+        self.assertTrue(
+            item.athlete.identifier_set.filter(value="00177", modern=False).exists()
+        )
+        self.assertTrue(item.athlete.identifier_set.filter(modern=True).exists())
+        self.assertEqual(b.payment_set.count(), 1)
 
     def test_pending_to_live(self):
         v = self.apply()
@@ -236,7 +550,8 @@ class PortalTests(TestCase):
         self.assertEqual(item.document_set.count(), 4)
         self.assertTrue(item.document_set.get(label=PHOTO).file_id)
         self.assertFalse(documents_ready(item))
-        call(c, "submit", item.batch, 400, total=110)
+        call(c, "submit", item.batch, total=110)
+        call(self.staff, "review", item, 400, checked=True)
 
     def test_linked(self):
         c = client(self.free)
@@ -275,10 +590,256 @@ class PortalTests(TestCase):
         call(c, "renew", None, 403)
         self.assertEqual(c.get("/do/multi/0/").status_code, 403)
 
+    def test_renewal_csrf(self):
+        strict = Client(HTTP_HOST="localhost:8000", enforce_csrf_checks=True)
+        strict.cookies = self.c.cookies
+        for path, data in [
+            ("/do/renew/0/", dict(athlete=self.a.pk)),
+            ("/do/multi/0/", dict(pick="create", athletes=[self.a.pk, self.b.pk])),
+        ]:
+            self.assertContains(strict.get(path, follow=True), "متابعة للسداد")
+            self.assertEqual(strict.post(path, data).status_code, 403)
+        self.assertFalse(self.a.item_set.exists())
+
+    def test_shared_proposals(self):
+        self.old.owner = self.free
+        self.old.save()
+        for actor, a in [(self.c, self.a), (client(self.free), self.old)]:
+            path = f"/athletes/{a.pk}/correction/"
+            old = profile(a).coach
+            form = actor.get(path)
+            self.assertContains(form,old)
+            self.assertNotContains(form,"textarea")
+            data = dict(coach="Revised",org=self.other.pk,gender="F",number="0000")
+            url = actor.post(path,data).url
+            self.assertEqual(actor.post(path,data).url,url)
+            self.assertEqual(profile(a).coach,old)
+            self.assertContains(actor.get(url),"إلغاء طلب التعديل")
+            cancel=dict(decision="cancel",confirm="yes")
+            self.assertEqual(self.xc.post(url,cancel).status_code,404)
+            self.assertEqual(actor.post(url,dict(decision="cancel")).status_code,403)
+            self.assertEqual(actor.post(url,cancel).status_code,302)
+            self.assertEqual(profile(a).coach,old)
+            self.assertEqual(self.super.post(url,dict(decision="approved")).status_code,403)
+            self.assertTrue(Case.objects.filter(athlete=a,status="cancelled").exists())
+            next_url=actor.post(path,data).url
+            self.assertNotEqual(next_url,url)
+            self.assertEqual(self.super.post(next_url,dict(decision="approved")).status_code,302)
+            self.assertEqual(actor.post(next_url,cancel).status_code,404)
+            self.assertEqual(profile(a).coach,"Revised")
+        self.assertEqual(Event.objects.filter(action="cancel profile changes").count(),2)
+
+    def test_personal_new_direct(self):
+        c=client(self.free)
+        data=dict(name="اختبار لاعب حر محلي",national="30001010101234",governorate="الجيزة",
+                  stage="جامعي",coach="Coach",phone="123",photo=photo())
+        result=c.post("/do/new/0/",data)
+        batch=Batch.objects.get(user=self.free)
+        self.assertEqual(result.url,f"/do/payment/{batch.pk}/")
+        self.assertTrue(batch.submitted)
+        self.assertContains(c.get(result.url),"InstaPay")
+        self.assertEqual(c.post("/do/new/0/",dict(data,photo=photo())).status_code,403)
+        self.assertEqual(Batch.objects.filter(user=self.free).count(),1)
+
+    def test_personal_workspace(self):
+        self.old.owner=self.free
+        self.old.save()
+        c=client(self.free)
+        home=c.get("/")
+        for link in ["/do/multi/","/roster/","/club/","/do/transfer/"]:
+            self.assertNotContains(home,link)
+        self.assertEqual(c.get(f"/athletes/{self.a.pk}/").status_code,404)
+        self.assertEqual(c.post("/do/renew/0/").status_code,302)
+        b=self.old.item_set.get().batch
+        detail=f"/?view=requests&request={b.ref}"
+        self.assertEqual(self.c.get(detail).status_code,404)
+        self.assertContains(c.get(detail),"إلغاء الطلب")
+        self.assertNotContains(c.get("/?view=requests"),"/do/upload/")
+        self.assertContains(c.get(detail), "سجل الطلب")
+        self.assertEqual(c.post(f"/renewals/{b.pk}/cancel/",dict(
+            lines=[b.item_set.get().pk],all="yes",no_transfer="yes")).status_code,302)
+        self.assertContains(c.get("/"),"/do/renew/0/")
+
+    def test_receipt_separation(self):
+        self.c.post("/do/multi/0/",dict(pick="create",athletes=[self.a.pk,self.b.pk]))
+        b=Selection.objects.get().batch
+        self.c.post(f"/do/payment/{b.pk}/",dict(amount=b.total, date=today, file=photo(),
+            reference="000901",confirmed_items=list(b.item_set.values_list("pk",flat=True))))
+        payment=b.payment_set.get()
+        call(self.fin,"verify",payment,checked=True,received=b.total)
+        call(self.super,"receipt",payment,file=pdf())
+        payment.refresh_from_db()
+        self.assertContains(self.fin.get(f"/finance/{b.ref}/"),"رفع الإيصال")
+        receipt=f"/file/{payment.receipt_id}/"
+        listing=self.c.get("/?view=receipts")
+        self.assertContains(listing,receipt)
+        self.assertNotContains(listing,str(payment.proof_id))
+        self.assertEqual(b.payment_set.count(),1)
+        self.assertTrue(self.c.get(receipt+"?preview=1")["Content-Disposition"].startswith("inline"))
+        self.assertTrue(self.c.get(receipt)["Content-Disposition"].startswith("attachment"))
+        self.assertEqual(self.xc.get(receipt).status_code,403)
+        self.assertEqual(self.staff.get(receipt).status_code,403)
+        self.assertTrue(Event.objects.filter(actor=self.admin,action="receipt",target=str(payment.pk)).exists())
+
+    def test_club_edit(self):
+        url = f"/athletes/{self.a.pk}/"
+        self.assertContains(self.c.get(url), "تعديل بيانات اللاعب", count=1)
+        self.assertEqual(self.c.post(url+"exclude/").status_code, 403)
+        self.assertEqual(self.xc.post(url+"correction/", {"coach":"bad"}).status_code, 404)
+        d = dict(coach="New trainer", number="123", org=self.other.pk)
+        path = self.c.post(url+"correction/",d).url
+        self.c.post(url+"correction/",d)
+        self.assertEqual(Case.objects.count(),1)
+        self.assertEqual(profile(self.a).coach,"Coach 1")
+        page = self.super.get(path)
+        self.assertContains(page,"Coach 1")
+        self.assertContains(page,"New trainer")
+        self.assertEqual(self.super.post(path,dict(decision="approved")).status_code,302)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.org,self.org)
+        self.assertEqual(profile(self.a).coach,"New trainer")
+        self.assertTrue(Event.objects.filter(action="case approved").exists())
+        self.assertContains(self.c.get("/"),path)
+
+    def test_single_selection_and_finance_lock(self):
+        path = "/do/multi/0/"
+        data = dict(pick="create", athletes=[self.a.pk])
+        url = self.c.post(path,data).url
+        b = self.a.item_set.get().batch
+        self.assertFalse(hasattr(b,"selection"))
+        self.assertEqual(self.c.post(path,data).url,url)
+        self.assertEqual(self.a.item_set.count(),1)
+        self.assertEqual(self.c.post(url,dict(date=today, amount=b.total,
+            reference="000555", file=photo())).status_code,302)
+        payment = b.payment_set.get()
+        call(self.fin,"verify",payment,checked=True,received=b.total)
+        cancel = f"/renewals/{b.pk}/cancel/"
+        self.assertEqual(self.c.post(cancel,dict(lines=[b.item_set.get().pk],
+            all="yes",no_transfer="yes")).status_code,403)
+        self.assertNotContains(self.c.get("/?view=requests"),cancel)
+        self.assertEqual(b.payment_set.get().status,"verified")
+
+    def test_club_cancel(self):
+        path="/do/multi/0/"
+        data=dict(pick="create",athletes=[self.a.pk,self.b.pk])
+        self.c.post(path,data)
+        b=Selection.objects.get().batch
+        url=f"/renewals/{b.pk}/cancel/"
+        self.assertContains(self.c.get("/?view=requests"),url)
+        ids=list(b.item_set.values_list("pk",flat=True))
+        d=dict(lines=ids,remove=[b.item_set.get(athlete=self.a).pk])
+        self.assertEqual(self.c.post(url,d).status_code,403)
+        d["no_transfer"]="yes"
+        self.assertEqual(self.xc.post(url,d).status_code,404)
+        self.assertEqual(self.c.post(url,d).status_code,302)
+        b.refresh_from_db()
+        self.assertEqual(b.total,Decimal("73.25"))
+        self.assertEqual(b.item_set.count(),1)
+        self.assertEqual(self.c.post(url,d).status_code,403)
+        self.assertEqual(self.c.post(url,dict(lines=[b.item_set.get().pk],all="yes",no_transfer="yes")).status_code,302)
+        self.assertFalse(Batch.objects.filter(pk=b.pk).exists())
+        self.assertEqual(Item._base_manager.filter(batch=b,cancelled_at__isnull=False).count(),2)
+        self.assertTrue(Event.objects.filter(action="cancel renewal").exists())
+        self.assertContains(self.c.get("/?view=requests&q="+b.ref),"تم الإلغاء")
+        self.assertEqual(self.c.post(path,data).status_code,302)
+        self.assertEqual(self.a.item_set.count(),1)
+        self.assertEqual(self.b.item_set.count(),1)
+
+    def test_club_home(self):
+        page=self.c.get("/")
+        self.assertEqual(page.context["total_players"],4)
+        Notice.objects.create(user=self.club, body="test")
+        self.assertEqual(self.c.get("/").context["unread"],1)
+        self.c.post("/?view=notices",dict(read="yes"))
+        self.assertEqual(self.c.get("/").context["unread"],0)
+        self.assertEqual(page.context["renewed_count"],1)
+        self.assertEqual(page.context["remaining"],3)
+        self.assertEqual(page.context["action_count"],1)
+        self.assertEqual(len(page.context["navigation"]),8)
+        self.assertNotContains(page,"/do/upload/")
+        self.assertNotContains(page,"/exclude/")
+        self.assertContains(self.c.get("/?view=payments"),"بانتظار السداد")
+        self.assertEqual(self.c.get("/roster/").status_code,200)
+
+    def test_direct_insta(self):
+        path = "/do/renew/0/"
+        data = dict(athlete=self.a.pk, total=1)
+        response = self.c.post(path, data)
+        b = self.a.item_set.get(season=self.s).batch
+        self.assertTrue(b.submitted)
+        self.assertEqual(b.total, Decimal("73.25"))
+        url = f"/do/payment/{b.pk}/"
+        self.assertEqual(response.url, url)
+        self.assertEqual(self.c.post(path, data).url, url)
+        self.assertEqual(self.xc.get(url).status_code, 403)
+        page = self.c.get(url)
+        self.assertContains(page, "Test beneficiary")
+        self.assertContains(page, "عدد اللاعبين")
+        self.assertNotContains(page, "{%")
+        self.assertContains(page, "data-copy")
+        self.assertNotContains(page, 'name="method"')
+        self.assertNotContains(page, 'name="bank"')
+        fields = dict(date=today, reference="000921", method="Deposit", bank=999)
+        for amount, proof in [(1, photo()), (b.total, pdf())]:
+            self.c.post(url, dict(fields, amount=amount, file=proof))
+            self.assertFalse(b.payment_set.exists())
+        self.assertEqual(self.c.post(url, dict(fields, amount=b.total, file=photo())).status_code, 302)
+        p = b.payment_set.get()
+        self.assertEqual(self.c.post(f"/renewals/{b.pk}/cancel/", dict(
+            lines=[b.item_set.get().pk], all="yes", no_transfer="yes")).status_code,403)
+        self.assertEqual((p.bank, p.method, p.status), (self.bank, "InstaPay", "pending"))
+        self.assertEqual(self.c.post(path, data).status_code, 403)
+        self.assertEqual(self.a.item_set.filter(season=self.s).count(), 1)
+        other = self.wait.item_set.get().batch
+        self.c.post(f"/do/payment/{other.pk}/", dict(fields, amount=other.total, file=photo()))
+        self.assertFalse(other.payment_set.exists())
+
+    def test_resume_existing_renewal(self):
+        item = Item.objects.get(pk=call(self.c, "renew", athlete=self.a.pk))
+        path = f"/do/submit/{item.batch_id}/"
+        url = f"/do/payment/{item.batch_id}/"
+        self.assertContains(self.c.get("/?view=requests"), path)
+        self.assertEqual(self.c.post(path).url, url)
+        self.assertEqual(self.c.post(path).url, url)
+        self.assertContains(self.c.get("/do/multi/0/"), url)
+        self.s.renew = False
+        self.s.save()
+        self.assertEqual(self.c.post("/do/renew/0/", dict(athlete=self.b.pk)).status_code, 403)
+
+    def test_direct_free(self):
+        self.old.owner = self.free
+        self.old.save()
+        c = client(self.free)
+        path = "/do/renew/0/"
+        self.assertEqual(c.post(path, dict(athlete=self.a.pk)).status_code, 403)
+        response = c.post(path)
+        b = self.old.item_set.get(season=self.s).batch
+        self.assertEqual(response.url, f"/do/payment/{b.pk}/")
+        self.assertEqual(c.post(path).url, response.url)
+        self.assertEqual(b.total, 45)
+
+    def test_direct_bulk(self):
+        data = dict(pick="create", athletes=[self.a.pk, self.b.pk])
+        path = "/do/multi/0/"
+        response = self.c.post(path, data)
+        b = Selection.objects.get().batch
+        self.assertTrue(b.submitted)
+        self.assertEqual(response.url, f"/do/payment/{b.pk}/")
+        self.assertEqual(self.c.post(path, data).url, response.url)
+        self.assertEqual(Selection.objects.count(), 1)
+        page = self.c.get(response.url)
+        self.assertContains(page, "146.50")
+        self.assertNotContains(page, 'name="confirm"')
+        self.assertEqual(self.c.post(response.url, dict(
+            confirmed_items=list(b.item_set.values_list("pk", flat=True)),
+            amount=b.total, date=today, reference="000922", file=photo()
+        )).status_code, 302)
+        self.assertEqual(b.payment_set.get().status, "pending")
+
     def test_individual(self):
         url = "/do/renew/0/?athlete=" + str(self.a.pk)
-        self.assertContains(self.c.get(url), "Coach 1")
-        self.assertEqual(self.xc.get(url).status_code, 403)
+        self.assertEqual(self.c.get(url).url, "/do/multi/0/")
+        self.assertNotContains(self.xc.get(url, follow=True), self.a.name)
         self.assertEqual(
             self.xc.post("/do/renew/0/", dict(athlete=self.a.pk)).status_code, 403
         )
@@ -387,7 +948,7 @@ class PortalTests(TestCase):
                 reference="0012",
                 confirm=True,
                 confirmed_items=[first.pk, second.pk],
-                file=pdf(),
+                file=photo(),
             )
         )
         self.assertEqual(self.xc.get(f"/file/{p.proof_id}/").status_code, 403)
@@ -402,17 +963,17 @@ class PortalTests(TestCase):
         self.assertEqual(
             Event.objects.filter(action="verify", actor=self.finance).count(), 1
         )
-        self.assertContains(self.c.get("/"), "146.50")
+        self.assertContains(self.c.get("/?view=requests"), "146.50")
 
     def test_language_and_permissions(self):
-        for path in ("/do/new/0/", "/do/renew/0/", "/do/multi/0/"):
+        for path in ("/do/new/0/", "/do/multi/0/"):
             res = self.c.get(path)
             for name in ("consent", "school", "identity"):
                 self.assertNotContains(res, f'name="{name}"')
         self.assertContains(self.c.get("/do/new/0/"), "دراسات عليا")
-        self.assertContains(self.c.get("/"), "التجديد الجماعي")
+        self.assertContains(self.c.get("/"), "تجديد القيد")
         self.c.cookies["django_language"] = "en"
-        self.assertContains(self.c.get("/"), "Batch renewal")
+        self.assertContains(self.c.get("/"), "Renew registration")
         self.assertNotContains(self.c.get("/"), "التجديد الجماعي")
         self.assertNotContains(self.fin.get("/"), "سجل اللاعبين")
         self.assertEqual(self.fin.get("/roster/").status_code, 200)
@@ -436,7 +997,7 @@ class PortalTests(TestCase):
         for doc in i.document_set.all():
             call(c, "upload", doc, file=pdf())
         call(c, "submit", b, total=45)
-        self.assertEqual(c.get(f"/do/payment/{b.pk}/").status_code, 403)
+        self.assertEqual(c.get(f"/do/payment/{b.pk}/").status_code, 200)
         self.approve_items(b, self.fin)
         self.assertContains(c.get(f"/do/payment/{b.pk}/"), "سداد الرسوم")
         p = Payment.objects.get(
@@ -449,7 +1010,7 @@ class PortalTests(TestCase):
                 date=today,
                 bank=self.bank.pk,
                 reference="002",
-                file=pdf(),
+                file=photo(),
             )
         )
         call(self.fin, "verify", p, checked=True, received=45)
@@ -512,7 +1073,7 @@ class PortalTests(TestCase):
         self.assertEqual(self.xc.get(f"/do/upload/{old.pk}/").status_code, 403)
         i.document_set.exclude(label=policy.name).delete()
         self.assertFalse(documents_ready(i, True))
-        call(self.c, "submit", i.batch, 400, total=i.fee)
+        call(self.c, "submit", i.batch, total=i.fee)
 
     def test_pending_without_access(self):
         v = self.apply()
@@ -553,7 +1114,7 @@ class PortalTests(TestCase):
             reference="0007",
             amount=self.already.item_set.get().fee,
             date=today,
-            file=pdf(),
+            file=photo(),
         )
         self.s.renew = False
         self.s.save()
@@ -601,16 +1162,22 @@ class PortalTests(TestCase):
             404,
         )
 
+    def legacy_exclusion(self, athlete):
+        from .storage import store
+        row = Case.objects.create(category="exclude", athlete=athlete, organization=self.org,
+                                  requester=self.club, reason="other", notes="test", evidence=store(pdf()))
+        return f"/cases/{row.pk}/"
+
     def test_exclusion_decisions(self):
         from .models import Case, ExclusionRule
 
         url = f"/athletes/{self.a.pk}/exclude/"
         d = dict(reason="other", notes="test")
-        self.assertEqual(self.xc.post(url, d).status_code, 404)
+        self.assertEqual(self.xc.post(url, d).status_code, 403)
         ExclusionRule.objects.create(reason="other", evidence_required=True)
         self.c.post(url, d)
         self.assertFalse(Case.objects.exists())
-        path = self.c.post(url, dict(**d, evidence=pdf())).url
+        path = self.legacy_exclusion(self.a)
         case = Case.objects.get()
         self.assertEqual(self.fin.get(path).status_code, 404)
         call(self.c, "renew", None, 403, athlete=self.a.pk)
@@ -620,7 +1187,7 @@ class PortalTests(TestCase):
         self.assertEqual(self.staff.get(path).status_code, 404)
         self.assertEqual(
             self.c.post(path, dict(decision="approved", effective=today)).status_code,
-            403,
+            404,
         )
         self.super.post(path, dict(decision="declined"))
         self.assertEqual(Case.objects.get().status, "pending")
@@ -631,7 +1198,7 @@ class PortalTests(TestCase):
         self.assertEqual(Case.objects.get().status, "declined")
         self.a.refresh_from_db()
         self.assertEqual(self.a.org, self.org)
-        path = self.c.post(url, dict(**d, evidence=pdf())).url
+        path = self.legacy_exclusion(self.a)
         self.assertEqual(
             self.super.post(
                 path, dict(decision="approved", effective=today)
@@ -649,9 +1216,7 @@ class PortalTests(TestCase):
         )
 
     def test_exclusion_pending(self):
-        path = self.c.post(
-            f"/athletes/{self.wait.pk}/exclude/", dict(reason="other", notes="test")
-        ).url
+        path = self.legacy_exclusion(self.wait)
         for _ in range(2):
             self.assertEqual(
                 self.super.post(
@@ -691,7 +1256,7 @@ class PortalTests(TestCase):
             self.assertEqual(BIRTH in rules(i), minor)
             self.assertEqual(GUARDIAN in rules(i), minor)
             self.assertEqual(ID_CARD in rules(i), not minor)
-            call(self.c, "submit", i.batch, 400, total=i.fee)
+            call(self.c, "submit", i.batch, total=i.fee)
         Option.objects.filter(category="stage", name=i.stage).update(suggested_min=20)
         self.assertTrue(education_warning(i.athlete, i.stage))
         Requirement.objects.update_or_create(
@@ -852,9 +1417,7 @@ class PortalTests(TestCase):
         self.assertTrue(
             Event.objects.filter(action="returnproof", actor=self.finance).exists()
         )
-        self.c.post(
-            f"/athletes/{self.a.pk}/exclude/", dict(reason="other", notes="test")
-        )
+        self.legacy_exclusion(self.a)
         from .models import Case
 
         self.assertTrue(Case.objects.get().ref.startswith("EAF-EX-"))
@@ -961,7 +1524,7 @@ class PortalTests(TestCase):
         home = self.super.get("/")
         self.assertEqual(len(home.context["navigation"]), 8)
         self.assertEqual(len(home.context["charts"]), 3)
-        self.assertEqual(len(home.context["metrics"]), 8)
+        self.assertEqual(len(home.context["metrics"]), 10)
         for portal in (self.super, self.c):
             for _, _, url in portal.get("/").context["metrics"]:
                 response = portal.get(url)
@@ -1247,15 +1810,12 @@ class PortalTests(TestCase):
         self.staff.post(url, data)
         self.assertFalse(b.item_set.filter(status="reviewed").exists())
         call(self.staff, "review", first, checked=True)
-        self.assertContains(
-            self.c.get("/?view=payments"), "لا يمكن استكمال السداد الجماعي"
-        )
-        self.assertEqual(self.c.get(f"/do/payment/{b.pk}/").status_code, 403)
+        self.assertContains(self.c.get("/?view=payments"), "استكمال السداد")
+        self.assertEqual(self.c.get(f"/do/payment/{b.pk}/").status_code, 200)
         path = "/payments/select/"
         self.assertEqual(self.xc.post(path, data).status_code, 403)
         res = self.c.post(path, data)
-        self.assertContains(res, second.athlete.name, status_code=400)
-        self.assertContains(res, "بانتظار مراجعة المستندات", status_code=400)
+        self.assertEqual(res.status_code, 302)
         result = self.c.post(path, dict(items=[first.pk]))
         first.refresh_from_db()
         self.assertEqual(result.url, f"/do/payment/{first.batch_id}/")
@@ -1279,7 +1839,7 @@ class PortalTests(TestCase):
             date=today,
             bank=self.bank.pk,
         )
-        call(self.c, "payment", first.batch, 400, file=pdf(), **params)
+        call(self.c, "payment", first.batch, 400, file=photo(), **params)
         p = Payment.objects.get(
             pk=call(
                 self.c,
@@ -1287,7 +1847,7 @@ class PortalTests(TestCase):
                 first.batch,
                 confirm=True,
                 confirmed_items=data["items"],
-                file=pdf(),
+                file=photo(),
                 **params,
             )
         )
@@ -1303,11 +1863,11 @@ class PortalTests(TestCase):
         i = self.wait.item_set.get()
         b = i.batch
         url = f"/do/payment/{b.pk}/"
-        self.assertEqual(self.c.get(url).status_code, 403)
+        self.assertEqual(self.c.get(url).status_code, 200)
         self.approve_items(b, self.fin)
         self.assertContains(self.c.get(url), "الرقم المرجعي للمعاملة")
         fields = dict(amount=b.total, bank=self.bank.pk, method="Transfer", date=today)
-        call(self.c, "payment", b, 400, file=pdf(), **fields)
+        call(self.c, "payment", b, 400, file=photo(), **fields)
         call(self.c, "payment", b, 400, reference="0008", **fields)
         from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -1324,16 +1884,17 @@ class PortalTests(TestCase):
         before = i.coach
         i.coach = "Edited"
         i.save()
-        self.assertEqual(self.c.get(url).status_code, 403)
+        self.assertEqual(self.c.get(url).status_code, 200)
         i.coach = before
         i.save()
         p = Payment.objects.get(
-            pk=call(self.c, "payment", b, reference=" 0008 ", file=pdf(), **fields)
+            pk=call(self.c, "payment", b, reference=" 0008 ", file=photo(), **fields)
         )
         self.assertEqual(p.reference, " 0008 ")
         self.assertEqual(p.reference_key, "0008")
         Payment.objects.filter(pk=p.pk).update(reference_key=None)
         from .clearance import reference_conflict
+
         self.assertTrue(reference_conflict("0008"))
         self.assertFalse(reference_conflict("0008", p.pk))
         call(self.staff, "verify", p, 403, checked=True, received=b.total)

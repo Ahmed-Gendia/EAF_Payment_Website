@@ -1,0 +1,8 @@
+{% extends "home.html" %}{% block content %}<h1>{% if en %}Data update required{% else %}البيانات تحتاج إلى تحديث{% endif %}</h1><article><h2>{{athlete.name}}</h2>
+<p>{% if en %}Registration for 2026 is preserved. Renewal can be paid before correction.{% else %}يظل قيد موسم 2026 محفوظًا. يمكن سداد رسوم التجديد قبل التصحيح.{% endif %}</p>
+{% if problem %}<aside role="alert">{{problem}}</aside>{% endif %}
+{% if proposal_form %}<form method="post" enctype="multipart/form-data">{% csrf_token %}{{proposal_form.as_p}}<button>{% if en %}Submit for verification{% else %}إرسال التصحيح للتحقق{% endif %}</button></form>
+{% elif proposed %}<p>{{proposed.name}} · <bdi>{{proposed.national}}</bdi></p><a href="/file/{{pending.proof_id}}/">{% if en %}Identity evidence{% else %}مستند إثبات الهوية{% endif %}</a>
+<form method="post">{% csrf_token %}<input type="hidden" name="proposal" value="{{pending.pk}}"><label><input type="checkbox" name="verified">{% if en %}I verified the identity and supporting documents{% else %}تحققت من الهوية ومطابقة البيانات بالمستندات الرسمية{% endif %}</label><label>{% if en %}Reason{% else %}سبب القرار{% endif %}<textarea name="reason" required maxlength="400"></textarea></label>
+<button name="decision" value="approved">{% if en %}Approve correction{% else %}اعتماد التصحيح{% endif %}</button> <button name="decision" value="returned">{% if en %}Return for correction{% else %}طلب استكمال{% endif %}</button></form>
+{% elif pending %}{% if en %}Correction under review{% else %}التصحيح قيد المراجعة{% endif %}{% else %}{% if en %}Awaiting applicant correction{% else %}بانتظار بيانات التصحيح من مقدم الطلب{% endif %}{% endif %}</article>{% endblock %}

@@ -82,7 +82,7 @@ def setup():
             club_renew=80,
         )
         Bank.objects.get_or_create(
-            account="TEST-ONLY-NO-PAYMENTS", defaults={"name": "Synthetic only"}
+            account="1010001000007230", defaults={"name": "بنك مصر"}
         )
 
 

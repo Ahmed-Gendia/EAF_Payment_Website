@@ -20,6 +20,17 @@ def operational(user):
         return not hasattr(user, "approval")
     if not user.org.active:
         return False
+    if settings.STAGE or user.org.sporting_region_id or hasattr(user, "delegation"):
+        from django.utils import timezone
+
+        d = getattr(user, "delegation", None)
+        return bool(
+            d
+            and d.org_id == user.org_id
+            and d.status == "approved"
+            and d.season.active
+            and (not d.expires or d.expires > timezone.now())
+        )
     if hasattr(user, "approval") and (
         user.approval.status != "approved"
         or user.approval.organization_id != user.org_id
@@ -62,6 +73,7 @@ def context(r):
 
     return dict(
         **menu(r),
+        unread=r.user.notice_set.filter(read_at=None).values("body").distinct().count() if r.user.is_authenticated and not r.user.is_staff else 0,
         show_money=not r.user.is_staff
         or any(can(r.user, k) for k in ("finance", "receipt", "reconcile")),
         session_clock=sessions.clock(r) if r.user.is_authenticated else None,
@@ -86,6 +98,21 @@ class Gate:
         if not settings.STAGE and host not in settings.LOCAL_PORTALS:
             return HttpResponseForbidden()
         sessions.check(r)
+        if (
+            r.user.is_authenticated
+            and hasattr(r.user, "delegation")
+            and r.user.delegation.expires
+            and r.path not in ("/first-password/", "/exit/", "/language/")
+            and not (
+                r.method in ("GET", "HEAD")
+                and r.path in ("/static/style.css", "/static/logo.png", "/static/session.js")
+            )
+        ):
+            return (
+                redirect("/first-password/")
+                if r.method == "GET"
+                else HttpResponseForbidden()
+            )
         if r.path.startswith("/control/") and not (r.staff and r.user.is_superuser):
             return redirect("/")
         if (

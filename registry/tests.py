@@ -70,7 +70,7 @@ class Flow(TestCase):
         self.r = client(
             User.objects.create(username="reviewer", is_staff=True, is_superuser=True)
         )
-        self.bank = Bank.objects.create(name="test", account="synthetic")
+        self.bank = Bank.objects.create(name="test", account="synthetic", beneficiary="Test beneficiary")
         self.d = dict(
             name="اختبار وهمي لاعب محلي",
             birth="2000-01-01",
@@ -120,12 +120,8 @@ class Flow(TestCase):
                 file=SimpleUploadedFile("bad.txt", b"bad"),
             ),
         )
-        self.assertContains(page, "خطاب التفويض الرسمي من النادي")
-        self.assertContains(page, "١٤ رقمًا فقط")
-        self.assertContains(page, "أدخل بريدًا إلكترونيًا صالحًا")
-        self.assertContains(page, "اختر خطاب التفويض بصيغة")
-        self.assertContains(page, "registration.js")
-        self.assertNotContains(page, "أدخل قيمة صحيحة.")
+        self.assertContains(page, "استقبال طلبات التفويض")
+        self.assertNotContains(page, 'name="password"')
 
     def draft(self):
         i = Item.objects.get(pk=call(self.c, "new", **self.d))
@@ -147,9 +143,9 @@ class Flow(TestCase):
             date=today,
             reference=kw.pop("reference", " 001 "),
             bank=self.bank.pk,
-            file=pdf(),
+            file=photo(),
             amount=amount,
-            **kw
+            **kw,
         )
 
     def test_full(self):
@@ -165,7 +161,7 @@ class Flow(TestCase):
         self.s.save()
         b.refresh_from_db()
         self.assertEqual(b.total, 120)
-        self.pay(b, expected=403)
+        self.assertEqual(self.c.get(f"/do/payment/{b.pk}/").status_code, 200)
         self.approve(i)
         self.pay(b, "100", expected=400)
         self.pay(b)
@@ -252,6 +248,14 @@ class Flow(TestCase):
         self.assertEqual(j.batch.total, 240)
         call(self.c, "submit", j.batch, 400, total=120)
         call(self.c, "submit", j.batch, total=240)
+
+    def test_image_decoders_restricted(self):
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (2, 2)).save(buf, format="TIFF")
+        with self.assertRaises(ValidationError):
+            store(SimpleUploadedFile("photo.jpg", buf.getvalue()))
 
     def test_upload(self):
         with self.assertRaises(ValidationError):
@@ -363,12 +367,8 @@ class Flow(TestCase):
             national="30001010101234",
             file=pdf(),
         )
-        self.assertEqual(c.post("/club/", d).status_code, 302)
-        v = User.objects.get(username="org")
-        self.assertFalse(v.is_active)
-        call(self.r, "authorize", v, decision="approved")
-        v.refresh_from_db()
-        self.assertTrue(v.is_active and v.org.active)
+        self.assertEqual(c.post("/club/", d).status_code, 200)
+        self.assertFalse(User.objects.filter(username="org").exists())
         self.assertEqual(self.r.get("/control/registry/user/add/").status_code, 200)
         call(self.r, "template", Policy.objects.first(), file=pdf())
         self.assertTrue(Policy.objects.first().template_id)
@@ -411,7 +411,7 @@ class Flow(TestCase):
             date=today,
             reference="001",
             bank=self.bank.pk,
-            file=pdf(),
+            file=photo(),
             amount="90",
         )
 

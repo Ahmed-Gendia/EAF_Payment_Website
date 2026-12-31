@@ -1,0 +1,15 @@
+[Unit]
+After=network-online.target
+[Service]
+User=eaf
+WorkingDirectory=/srv/eaf/current
+EnvironmentFile=/etc/eaf/app.env
+ExecStart=/srv/eaf/venv/bin/gunicorn --bind 127.0.0.1:8410 --workers 3 --timeout 75 wsgi:application
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/eaf/private-tmp
+UMask=0077
+[Install]
+WantedBy=multi-user.target

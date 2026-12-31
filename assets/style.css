@@ -68,3 +68,48 @@ textarea{font:inherit;width:100%;max-width:100%;border:1px solid #91a9c0;border-
 
 
 .transfer h1{font-size:1.8rem}.transfer ol{padding-inline-start:1.4rem}.transfer bdi{font-weight:bold;letter-spacing:.03em}.transfer .pay-total{padding:1rem;background:#e6f5ef;color:#0b5649;border-radius:.6rem}.transfer .pay-total strong{float:inline-end}.pay-now{background:#126653;color:white!important;text-align:center;padding:.7rem;border-radius:.5rem}.transfer{min-width:0}.transfer button{padding:.35rem .65rem}#bulk-review{margin:1rem 0}
+
+.table-wrap{overflow-x:auto;max-width:100%}
+.table-wrap td,.table-wrap th{padding:.75rem;vertical-align:middle}
+.table-wrap td:has(>bdi),.table-wrap tr.linked td:nth-child(6),#selection td:nth-child(5){white-space:nowrap;min-width:7.5rem}
+.table-wrap td.actions{min-width:10rem;white-space:normal}
+.actions a,.cancel label,.cancel button{display:inline-block;margin:.3rem}
+.cancel summary{cursor:pointer;font-weight:700;padding:.65rem}
+.canvas{min-width:0}
+progress{max-width:100%;accent-color:#a51831}
+
+/* Applicant portal */
+.eaf-hero,.request-head,.quick,.selection-total{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.eaf-hero{background:linear-gradient(115deg,#234f70,#10253c);border-radius:18px;color:white;padding:22px 26px;border-inline-start:5px solid #c51d32}
+.eaf-hero>div:first-child{flex:1;min-width:145px}
+.eaf-hero h2,.eaf-hero a,.eaf-hero small{color:white;margin:0}
+.eaf-hero h2{font-size:1.5rem}
+.ring{position:relative;width:88px;display:grid;place-items:center}
+.ring b{position:absolute}.ring svg{width:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke:#ffffff35;stroke-width:3}
+.ring circle+circle{stroke:#73e3c6;stroke-linecap:round}
+.eaf-metrics,.feeds,.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;margin:16px 0}
+.eaf-metrics a,.quick a,.receipt{color:#13314c;background:white;border:1px solid #dce4ec;border-radius:14px;padding:16px;line-height:1.5}
+.eaf-metrics a{display:grid;gap:6px;font-size:15px}
+.eaf-metrics strong{font-size:26px}.eaf-metrics i{display:grid;place-items:center;border-radius:11px;width:36px;height:36px;background:#e1effb;color:#215180;font:bold 22px Arial}
+.eaf-metrics a:nth-child(2) i{background:#d9f5ea;color:#11694d}
+.eaf-metrics a:nth-child(3) i{background:#fff0d0;color:#9c5405}
+.eaf-metrics a:last-child i{background:#ffe4ea;color:#a11731}
+.quick a{padding:8px 16px}.quick a:first-child,.primary-payment{color:white;background:#b51e35}
+.feeds{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.feeds article,.request-summary,.profile-editor article{padding:20px;border-radius:16px;margin:0 0 14px;min-width:0}
+.feeds h2,.profile-editor h2{font-size:1.2rem;margin:0 0 12px}
+.feed{display:block;padding:12px 10px;border-top:1px solid #e6ecf2;color:#223e57;font-size:15px;line-height:1.65}
+.feed small,.request-summary small{display:block;color:#516780;font-weight:400}
+.feed.fresh{background:#eef6fc;border-inline-start:3px solid #165885}
+.feed:hover,.eaf-metrics a:hover{background:#f5f9fc}
+.field-grid{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.field-grid input[readonly]{background:#f2f6f9}
+.request-head{justify-content:space-between;font-size:18px}
+.request-summary section{border-top:1px solid #dce4ec;padding-block:14px}
+.request-summary a{display:inline-block;margin:4px 0;margin-inline-end:10px}
+.selection-total{background:#10253c;color:white;gap:.5rem;padding:12px 18px}
+@media(max-width:680px){.feeds{grid-template-columns:1fr}.eaf-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.eaf-metrics a,.eaf-hero,.feeds article,.request-summary{padding:13px}.ring{width:68px}.quick{gap:6px}.quick a{font-size:14px}.profile-editor button{width:100%}}
+
+.pick-tools button{background:#e6edf5;color:#132b48}
+@media(max-width:680px){.eaf-metrics a:nth-child(3):last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}.canvas .tools:has(select[name=kind]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.tools:has(select[name=kind]) button{grid-column:1/-1}.tools:has(select[name=kind]) :is(select,input){width:100%;min-width:0}}

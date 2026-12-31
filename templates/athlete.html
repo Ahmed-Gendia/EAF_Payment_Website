@@ -1,20 +1,40 @@
-{% extends "home.html" %}{% load portal %}{% block content %}
-<h1>{{a.name}}</h1><article>{% if photo %}<img class="portrait" src="/file/{{photo.file_id}}/?photo=1" alt="{% if en %}Personal photograph{% else %}الصورة الشخصية{% endif %}">{% endif %}
-<dl><dt>{% if en %}Registration number{% else %}رقم القيد{% endif %}</dt><dd>{{a|number}}</dd>
-<dt>{% if en %}Past identifiers{% else %}الأرقام السابقة{% endif %}</dt><dd>{% for n in a.identifier_set.all %}{% if not n.modern %}{{n.value}} {% endif %}{% endfor %}</dd>
-<dt>{% if en %}National ID{% else %}الرقم القومي{% endif %}</dt><dd dir="ltr">{{masked}}</dd>
-<dt>{% if en %}Birth and gender{% else %}الميلاد والنوع{% endif %}</dt><dd>{{a.birth}} · {{a.gender|state}}</dd>
-<dt>{% if en %}Governorate{% else %}المحافظة{% endif %}</dt><dd>{{a.governorate|option}}</dd>
-<dt>{% if en %}Organization{% else %}الهيئة{% endif %}</dt><dd>{% if a.org %}{{a.org}}{% elif detached %}{% if en %}Unassigned{% else %}دون جهة{% endif %}{% else %}{% if en %}Free athlete{% else %}لاعب حر{% endif %}{% endif %}</dd>
-<dt>{% if en %}Coach{% else %}المدرب{% endif %}</dt><dd>{{previous.coach|default:"—"}}</dd>
-<dt>{% if en %}Education{% else %}المرحلة الدراسية{% endif %}</dt><dd>{{previous.stage|option|default:"—"}}</dd>
-<dt>{% if en %}Current season{% else %}الموسم الحالي{% endif %}</dt><dd>{% if current %}{{current.kind|state}} · {{current.status|state}}{% else %}{% if en %}No current registration{% else %}لا يوجد قيد لهذا الموسم{% endif %}{% endif %}</dd></dl>
-{% if warning %}{% include "warning.html" %}{% endif %}
-{% if not staff %}<a href="/athletes/{{a.pk}}/correction/">{% if en %}Request correction{% else %}طلب تصحيح البيانات{% endif %}</a>{% if user.org_id %}<a href="/athletes/{{a.pk}}/exclude/">{% if en %}Request athlete exclusion{% else %}طلب استبعاد لاعب من النادي{% endif %}</a>{% endif %}{% elif perms.registry.correct %}<a href="/do/profile/{{a.pk}}/">{% if en %}Correct profile{% else %}تصحيح الملف{% endif %}</a>{% endif %}</article>
-<h2>{% if en %}Registration history{% else %}سجل القيد{% endif %}</h2>{% for i in history %}<article><strong>{{i.batch.ref}} · {{i.season}} · {{i.batch.org|default:"—"}} · {{i.kind|state}}</strong> <mark>{{i.status|state}}</mark>
-{% if show_money %}{{i.fee}} {% if en %}EGP{% else %}ج.م{% endif %}{% endif %}
-{% if documents %}{% for d in i.document_set.all %}{% if d.file_id %}<a href="/file/{{d.file_id}}/">↓ {{d.label|language}}</a>{% endif %}{% endfor %}{% endif %}
-{% if not staff or perms.registry.issue or perms.registry.deliver %}{% include "card_row.html" %}{% endif %}</article>{% endfor %}
+{% extends "home.html" %}{% load portal %}{% block content %}{% if a.historicalregistration.needs_update %}<aside>{% if     en %}Data update required{% else %}البيانات تحتاج إلى تحديث{% endif %}</aside>{% endif %}{% if a.historicalregistration %}<article>{% if en %}Registered in 2026{% else %}مقيد - موسم 2026{% endif %} ·
+    {{a.historicalregistration.category}} ·
+    {{a.historicalregistration.region|default:"—"}}</article>{% endif %}
+<h1>{{a.name}}</h1>{% if modification %}<a class="block" href="/cases/{{modification.pk}}/">{% if en %}Review pending changes{% else %}متابعة طلب التعديل{% endif %}</a>{% elif not staff %}<a class="block" href="/athletes/{{a.pk}}/correction/">{% if en %}Edit player details{% else %}تعديل بيانات اللاعب{% endif %}</a>{% endif %}
+<article>{% if photo %}<img class="portrait" src="/file/{{photo.file_id}}/?photo=1"
+        alt="{% if en %}Personal photograph{% else %}الصورة الشخصية{% endif %}">{% endif %}
+    <dl>
+        <dt>{% if en %}Registration number{% else %}رقم القيد{% endif %}</dt>
+        <dd>{{a|number}}</dd>
+        {% if past_numbers %}<dt>{% if en %}Past identifiers{% else %}الأرقام السابقة{% endif %}</dt><dd>{{past_numbers|join:" · "}}</dd>{% endif %}
+        <dt>{% if en %}National ID{% else %}الرقم القومي{% endif %}</dt>
+        <dd dir="ltr">{{masked}}</dd>
+        <dt>{% if en %}Birth and gender{% else %}الميلاد والنوع{% endif %}</dt>
+        <dd>{{a.birth}} · {{a.gender|state}}</dd>
+        <dt>{% if en %}Governorate{% else %}المحافظة{% endif %}</dt>
+        <dd>{{a.governorate|option}}</dd>
+        <dt>{% if en %}Organization{% else %}الهيئة{% endif %}</dt>
+        <dd>{% if a.org %}{{a.org}}{% elif detached %}{% if en %}Unassigned{% else %}دون جهة{% endif %}{% else %}{% if             en %}Free athlete{% else %}لاعب حر{% endif %}{% endif %}</dd>
+        <dt>{% if en %}Coach{% else %}المدرب{% endif %}</dt>
+        <dd>{{previous.coach|default:"—"}}</dd>
+        <dt>{% if en %}Education{% else %}المرحلة الدراسية{% endif %}</dt>
+        <dd>{{previous.stage|option|default:"—"}}</dd>
+        <dt>{% if en %}Current season{% else %}الموسم الحالي{% endif %}</dt>
+        <dd>{% if current %}{{current.kind|state}} · {{current.status|state}}{% else %}{% if en %}No current
+            registration{% else %}لا يوجد قيد لهذا الموسم{% endif %}{% endif %}</dd>
+    </dl>
+</article>
+<h2>{% if en %}Registration history{% else %}سجل القيد{% endif %}</h2>{% for i in history %}<article>
+    <strong>{{i.batch.ref}} · {{i.season}} · {{i.batch.org|default:"—"}} · {{i.kind|state}}</strong>
+    <mark>{{i.status|state}}</mark>
+    {% if show_money %}{{i.fee}} {% if en %}EGP{% else %}ج.م{% endif %}{% endif %}
+    {% if documents %}{% for d in i.document_set.all %}{% if d.file_id %}<a href="/file/{{d.file_id}}/">↓
+        {{d.label|language}}</a>{% endif %}{% endfor %}{% endif %}
+    {% if not staff or perms.registry.issue or perms.registry.deliver %}{% include "card_row.html" %}{% endif %}
+</article>{% endfor %}
 {% for p in payments %}{% include "payment_row.html" %}{% endfor %}
-{% for t in transfers %}<p>{{t.ref}} · {{t.source}} → {{t.destination}} · {{t.decision|state}} · {{t.effective|default:"—"}}</p>{% endfor %}
-{% for c in exclusions %}<a href="/cases/{{c.pk}}/">{{c.ref}} · {{c.organization}} · {{c.status|state}} · {{c.effective|default:"—"}}</a>{% endfor %}{% endblock %}
+{% for t in transfers %}<p>{{t.ref}} · {{t.source}} → {{t.destination}} · {{t.decision|state}} ·
+    {{t.effective|default:"—"}}</p>{% endfor %}
+{% for c in exclusions %}<a href="/cases/{{c.pk}}/">{{c.ref}} · {{c.organization}} · {{c.status|state}} ·
+    {{c.effective|default:"—"}}</a>{% endfor %}{% endblock %}

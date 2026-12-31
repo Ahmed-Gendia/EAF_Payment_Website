@@ -54,6 +54,10 @@ def reason(i, review=False):
         or i.fee <= 0
     ):
         return tr("يلزم الرجوع إلى الاتحاد", "Contact the federation")
+    if not review:
+        return ""
+    if getattr(getattr(a, "historicalregistration", None), "needs_update", False):
+        return tr("البيانات تحتاج إلى تحديث", "Data update required")
     if i.question:
         return i.question
     if not i.coach.strip() or not i.stage.strip():
@@ -70,10 +74,6 @@ def reason(i, review=False):
         )
     if not documents_ready(i, True):
         return tr("بانتظار مراجعة المستندات", "Awaiting document approval")
-    if not review and (
-        i.status != "reviewed" or not i.reviewer_id or i.clearance != seal(i)
-    ):
-        return tr("قيد المراجعة الإدارية", "Under administrative review")
     return ""
 
 
@@ -108,11 +108,15 @@ def inspect_batch(b, lock=False):
 
 
 def reference_conflict(key, exclude=None):
-    live = Payment.objects.filter(status__in=["pending", "verified"]).exclude(pk=exclude)
+    live = Payment.objects.filter(status__in=["pending", "verified"]).exclude(
+        pk=exclude
+    )
     if not key or live.filter(reference_key=key).exists():
         return True
     # Imported or colliding historical rows may lack the unique comparison key.
-    unkeyed = live.filter(reference_key__isnull=True).values_list("reference", flat=True)
+    unkeyed = live.filter(reference_key__isnull=True).values_list(
+        "reference", flat=True
+    )
     return any(ref.strip() == key for ref in unkeyed.iterator())
 
 
@@ -125,9 +129,8 @@ def require_payment(b, data):
             tr("يلزم سداد إجمالي الرسوم بالكامل.", "The full amount is required.")
         )
     ids = data.pop("confirmed_items", [])
-    confirmed = data.pop("confirm", False)
     if (len(b.lines) > 1 or hasattr(b, "selection")) and (
-        not confirmed or sorted(ids) != sorted(str(i.pk) for i in b.lines)
+        sorted(ids) != sorted(str(i.pk) for i in b.lines)
     ):
         raise ValidationError(
             tr(
@@ -235,7 +238,7 @@ def selection(r):
                 dict(
                     lines=rows,
                     error=tr(
-                        "لا يمكن استكمال السداد الجماعي لعدم استيفاء بعض اللاعبين للشروط الإدارية. اختر نفس الموسم ونوع الطلب.",
+                        "تعذر تجميع الطلبات المحددة. اختر نفس الموسم ونوع الطلب.",
                         "Select eligible entries of one season and type.",
                     ),
                 ),
@@ -298,3 +301,47 @@ def selection(r):
                     )
         return redirect(f"/do/payment/{dest.pk}/")
     return render(r, "payment_select.html", dict(lines=rows))
+
+
+@require_POST
+@transaction.atomic
+def cancel_renewal(r, pk):
+    from django.utils import timezone
+    from django.shortcuts import get_object_or_404
+    from .guard import operational
+    from .models import User, Notice
+
+    if not r.user.is_authenticated or r.user.is_staff:
+        raise PermissionDenied
+    u = get_object_or_404(User.objects.select_for_update(), pk=r.user.pk,
+                          org_id=r.user.org_id, is_active=True, epoch=r.user.epoch)
+    if not operational(u) or r.POST.get("no_transfer") != "yes":
+        raise PermissionDenied
+    from .services import scope
+    b = get_object_or_404(Batch.objects.select_for_update(), pk=pk, **scope(u),
+                          combined_into=None, submitted__isnull=False)
+    inspect_batch(b, True)
+    if b.payment_set.exists() or not b.payable or any(i.kind != "renew" for i in b.lines):
+        raise PermissionDenied
+    ids = {str(i.pk) for i in b.lines}
+    if set(r.POST.getlist("lines")) != ids:
+        raise PermissionDenied
+    remove = set(r.POST.getlist("remove"))
+    if r.POST.get("all") == "yes":
+        remove = ids
+    if not remove or not remove <= ids:
+        raise PermissionDenied
+    stamp = timezone.now()
+    old = b.total
+    b.item_set.filter(pk__in=remove).update(cancelled_at=stamp)
+    b.total = sum(i.fee for i in b.lines if str(i.pk) not in remove)
+    if not b.total:
+        b.cancelled_at = stamp
+    b.save(update_fields=["total", "cancelled_at"])
+    r.session.pop(f"picked-{u.pk}-{u.org_id}-{b.season_id}-last", None)
+    log(r, "cancel renewal", b, f"{b.ref} {old} -> {b.total}; no transfer confirmed")
+    for i in b.lines:
+        if str(i.pk) in remove:
+            log(r, "remove renewal", i, b.ref)
+    Notice.objects.create(user=u, body=f"تحديث طلب التجديد / Renewal updated · {b.ref}")
+    return redirect("/?view=requests")

@@ -1,0 +1,1 @@
+{% if b.paid.receipt_id %}<p class="receipt"><b>{% if en %}Official payment receipt{% else %}إيصال السداد الرسمي{% endif %}</b> · <a href="/file/{{b.paid.receipt_id}}/?preview=1" target="_blank" rel="noopener">{% if en %}View{% else %}عرض{% endif %}</a> · <a href="/file/{{b.paid.receipt_id}}/" download>{% if en %}Download{% else %}تنزيل{% endif %}</a></p>{% endif %}

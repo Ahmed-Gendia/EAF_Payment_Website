@@ -43,7 +43,15 @@ class Blob(m.Model):
     created = m.DateTimeField(auto_now_add=True)
 
 
+class Region(Named):
+    class Meta:
+        constraints = [m.UniqueConstraint(fields=["name"], name="official_region_name")]
+
+
 class Organization(Named):
+    official_count = m.PositiveIntegerField(null=True, editable=False)
+    sporting_region = fk(Region, null=True, blank=True)
+
     code = string(null=True, blank=True, unique=True)
     created = m.DateTimeField(null=True, editable=False)
 
@@ -72,6 +80,8 @@ class User(AbstractUser):
 
 
 class Season(Named):
+    delegation_open = m.BooleanField("فتح طلبات تفويض الأندية", default=False)
+
     active = m.BooleanField(default=False, unique=False)
     start = m.DateField()
     end = m.DateField()
@@ -94,6 +104,11 @@ class Season(Named):
 
     class Meta:
         constraints = [
+            m.UniqueConstraint(
+                fields=["delegation_open"],
+                condition=m.Q(delegation_open=True),
+                name="one_delegation_window",
+            ),
             m.UniqueConstraint(
                 fields=["active"], condition=m.Q(active=True), name="one_active"
             ),
@@ -132,7 +147,7 @@ class Athlete(Named):
     org = fk(Organization, null=True, blank=True)
     digest = string(unique=True)
     identity = m.BinaryField()
-    birth = m.DateField()
+    birth = m.DateField(null=True)
     gender = string(1, choices=[("M", "ذكر / Male"), ("F", "أنثى / Female")])
     governorate = string()
     phone = string()
@@ -211,7 +226,14 @@ class Referenced(m.Model):
             super().save(*args, **kwargs)
 
 
+class ActiveRequests(m.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(cancelled_at=None)
+
+
 class Batch(Referenced):
+    objects = ActiveRequests()
+    cancelled_at = m.DateTimeField(null=True, editable=False)
     combined_into = fk("self", null=True, related_name="sources")
     prefix = "REQ"
     is_group = False
@@ -230,6 +252,8 @@ class Batch(Referenced):
 
 
 class Item(m.Model):
+    objects = ActiveRequests()
+    cancelled_at = m.DateTimeField(null=True, editable=False)
     clearance = m.CharField(max_length=64, blank=True, editable=False)
     origin = fk(Batch, null=True, related_name="original_items")
     question = string(blank=True)
@@ -248,7 +272,7 @@ class Item(m.Model):
     approved = m.DateTimeField(null=True)
 
     class Meta:
-        constraints = [m.UniqueConstraint(fields=["season", "athlete"], name="once")]
+        constraints = [m.UniqueConstraint(fields=["season", "athlete"], condition=m.Q(cancelled_at=None), name="once_active")]
 
 
 class Document(m.Model):
@@ -338,6 +362,7 @@ class Transfer(Referenced):
 
 
 class Notice(m.Model):
+    read_at = m.DateTimeField(null=True, editable=False)
     user = fk(User)
     body = string(500)
     created = m.DateTimeField(auto_now_add=True)
@@ -447,6 +472,7 @@ class Selection(m.Model):
 
 
 class Case(Referenced):
+    proposal = m.BinaryField(null=True, editable=False)
     prefix = "EX"
     category = string(choices=[("exclude", "Exclusion"), ("correct", "Correction")])
     athlete = fk(Athlete)
@@ -515,4 +541,78 @@ class SessionPolicy(m.Model):
                 condition=m.Q(lifetime_hours__range=(1, 8)),
                 name="absolute_security_limits",
             ),
+        ]
+
+
+class HistoricalRegistration(m.Model):
+    original = m.BinaryField(null=True)
+    issues = m.JSONField(default=list)
+    needs_update = m.BooleanField(default=False)
+    pending_affiliation = m.BooleanField(default=False)
+
+    athlete = m.OneToOneField(Athlete, on_delete=m.PROTECT)
+    organization = fk(Organization, null=True)
+    region = fk(Region, null=True)
+    season = m.PositiveIntegerField()
+    next_season = m.PositiveIntegerField()
+    category = string()
+    number = string(unique=True)
+    source_hash = string()
+    imported = m.DateTimeField(auto_now_add=True)
+
+
+class Delegation(m.Model):
+    @property
+    def reference(self):
+        return f"EAF-DEL-{self.season.start.year}-{self.pk:06d}"
+
+    org = fk(Organization)
+    season = fk(Season)
+    representative = string(150)
+    title = string()
+    phone = string()
+    email = m.EmailField()
+    letter = fk(Blob)
+    status = string(
+        default="pending",
+        choices=[
+            ("pending", "قيد المراجعة"),
+            ("more", "مطلوب استكمال"),
+            ("approved", "معتمد"),
+            ("rejected", "مرفوض"),
+            ("suspended", "موقوف"),
+            ("revoked", "ملغى"),
+        ],
+    )
+    account = m.OneToOneField(User, on_delete=m.PROTECT, null=True)
+    reviewer = fk(User, null=True, related_name="decided_delegations")
+    created = m.DateTimeField(auto_now_add=True)
+    decided = m.DateTimeField(null=True)
+    expires = m.DateTimeField(null=True)
+    reason = string(400, blank=True)
+
+
+class HeldIdentity(m.Model):
+    fingerprint = string(unique=True)
+    legacy_number = string(db_index=True)
+
+
+class IdentityUpdate(m.Model):
+    record = fk(HistoricalRegistration)
+    requested_by = fk(User, related_name="+")
+    proof = fk(Blob)
+    proposal = m.BinaryField()
+    submitted = m.DateTimeField(auto_now_add=True)
+    status = string(default="pending")
+    reviewer = fk(User, null=True, related_name="+")
+    decided = m.DateTimeField(null=True)
+    reason = string(400, blank=True)
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(
+                fields=["record"],
+                condition=m.Q(status="pending"),
+                name="one_pending_identity_update",
+            )
         ]

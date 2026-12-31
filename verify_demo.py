@@ -27,7 +27,15 @@ def exercise(home):
         Case,
         cipher,
     )
-    from registry.workflow import FORM, BIRTH, PHOTO, ID_CARD, GUARDIAN, profile
+    from registry.workflow import (
+        FORM,
+        BIRTH,
+        PHOTO,
+        ID_CARD,
+        GUARDIAN,
+        profile,
+        documents_ready,
+    )
 
     call_command("seed_demo_data")
     call_command("seed_demo_data")
@@ -183,7 +191,7 @@ def exercise(home):
         path = next(Path("demo_uploads").glob(f"{n:02d}-*"))
         return SimpleUploadedFile(path.name, path.read_bytes())
 
-    def submit(c, batch):
+    def upload_missing(c, batch):
         for i in batch.item_set.all():
             for d in i.document_set.filter(file=None):
                 call(
@@ -196,6 +204,8 @@ def exercise(home):
                         )
                     ),
                 )
+
+    def submit(c, batch):
         call(c, "submit", batch, total=batch.total)
 
     def pay(c, batch, ref, code=200):
@@ -236,11 +246,11 @@ def exercise(home):
 
     def complete(c, batch, ref):
         submit(c, batch)
-        assert c.get(f"/do/payment/{batch.pk}/").status_code == 403
-        for i in batch.item_set.all():
-            approve(i)
         assert c.get(f"/do/payment/{batch.pk}/").status_code == 200
         verify(Payment.objects.get(pk=pay(c, batch, ref)))
+        upload_missing(c, batch)
+        for i in batch.item_set.all():
+            approve(i)
         for i in batch.item_set.all():
             finish(i, c)
 
@@ -293,7 +303,7 @@ def exercise(home):
         "Single, duplicate prevention, batch, preserved coach/stage and full payment passed"
     )
     i = child.item_set.get()
-    call(b, "submit", i.batch, 400, total=i.batch.total)
+    assert not documents_ready(i)
     complete(b, i.batch, "TEST-MINOR")
     p = Payment.objects.get(reference="TEST-TXN-0007")
     call(fin, "verify", p, 400, received=p.amount, checked=True)

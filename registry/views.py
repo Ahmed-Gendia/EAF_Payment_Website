@@ -72,6 +72,8 @@ def page(r, **kw):
 
 def throttle(r):
     ip = r.META["REMOTE_ADDR"]
+    if settings.STAGE and ip == "127.0.0.1":
+        ip = r.META.get("HTTP_X_REAL_IP", ip)
     Attempt.objects.create(ip=ip)
     return (
         Attempt.objects.filter(
@@ -102,23 +104,9 @@ def entry(r, kind="login"):
     )
     if kind != "login":
         fields.update(email=f.EmailField(), name=T(max_length=150), phone=T())
-    if kind == "club":
-        fields.update(
-            organization=T(),
-            region=T(),
-            governorate=T(),
-            address=T(),
-            national=f.RegexField("^[0-9]{14}$"),
-            title=T(),
-            **file,
-        )
     if r.staff:
         fields["otp"] = T()
     obj = form(r, fields, kind == "club")
-    if kind == "club":
-        obj.fields["governorate"] = f.ChoiceField(
-            label=tr("المحافظة", "Governorate"), choices=options("place")
-        )
     if obj.is_valid():
         d = obj.cleaned_data
         try:
@@ -143,49 +131,26 @@ def entry(r, kind="login"):
                 login(r, u)
                 sessions.begin(r.session, u)
                 log(r, "login")
+                if hasattr(u, "delegation") and u.delegation.expires:
+                    return redirect("/first-password/")
             else:
-                if kind != "club":
-                    validate_password(d["password"])
+                validate_password(d["password"])
                 with transaction.atomic():
                     u = User(
                         username=d["username"],
                         first_name=d["name"],
                         phone=d["phone"],
                         email=d["email"],
-                        is_active=kind != "club",
+                        is_active=True,
                     )
                     u.set_password(d["password"])
-                    if kind == "club":
-                        u.org = Organization.objects.create(
-                            name=d["organization"],
-                            region=d["region"],
-                            governorate=d["governorate"],
-                            address=d["address"],
-                        )
-                        u.identity = cipher().encrypt(d["national"].encode())
-                        try:
-                            u.authority = store(d["file"])
-                        except ValidationError:
-                            raise ValidationError(
-                                {
-                                    "file": tr(
-                                        "تعذر فحص خطاب التفويض. اختر صورة واضحة أو ملف PDF صالحًا وغير مشفّر، ثم أعد المحاولة.",
-                                        "Unable to validate the authorization letter. Choose a valid image or unencrypted PDF.",
-                                    )
-                                }
-                            )
-                        u.title = d["title"]
                     u.full_clean()
                     u.save()
-                    if kind == "club":
-                        Approval.objects.create(applicant=u, organization=u.org)
                     log(r, "apply", u)
                 messages.success(
                     r,
                     (
-                        pending_message()
-                        if kind == "club"
-                        else tr(
+                        tr(
                             "تم إنشاء الحساب. يمكنك تسجيل الدخول.",
                             "Account created. Sign in to continue.",
                         )
@@ -194,20 +159,8 @@ def entry(r, kind="login"):
             return redirect("/")
         except (ValidationError, IntegrityError) as e:
             log(r, "authentication failed")
-            if kind == "club" and isinstance(e, IntegrityError):
-                obj.add_error(
-                    "username",
-                    tr(
-                        "اسم المستخدم غير متاح. اختر اسمًا آخر.",
-                        "Choose another username.",
-                    ),
-                )
-            elif kind == "club" and hasattr(e, "error_dict"):
-                for field, errors in e.error_dict.items():
-                    key = "name" if field == "first_name" else field
-                    obj.add_error(
-                        key if key in obj.fields else None, ValidationError(errors)
-                    )
+            if hasattr(e, "error_dict"):
+                obj.add_error(None, tr("راجع بيانات الحساب.", "Check account details."))
             else:
                 obj.add_error(
                     None,
@@ -286,6 +239,21 @@ def change(r, action, key):
         raise Http404
     s = Season.objects.filter(active=True).first()
     slot = None
+    if not api and action == "renew" and r.user.org_id and r.method == "GET":
+        return redirect("/do/multi/0/")
+    if not api and action == "submit":
+        prior = get_object_or_404(batches(r.user), pk=key)
+        if prior.item_set.filter(kind="renew").exists():
+            if r.method != "POST":
+                return redirect("/")
+            try:
+                resumed = renew_to_payment(
+                    r, "multi" if prior.org_id else "renew",
+                    list(prior.item_set.values_list("athlete_id", flat=True)), prior.season
+                )
+            except (ValidationError, IntegrityError, ObjectDoesNotExist):
+                raise PermissionDenied
+            return redirect(f"/do/payment/{resumed.pk}/")
     if not api and (
         action == "multi"
         or (
@@ -299,11 +267,25 @@ def change(r, action, key):
         if not isinstance(outcome, tuple):
             return outcome
         selected, slot = outcome
+    if not api and r.method == "POST" and action in ("renew", "multi"):
+        try:
+            if action == "renew":
+                pk = r.POST.get("athlete")
+                if not r.user.org_id and not pk:
+                    pk = roster(r.user).get().pk
+                selected = [pk]
+            result = renew_to_payment(r, "renew" if len(selected) == 1 else action, selected, s)
+        except (ValidationError, IntegrityError, ObjectDoesNotExist, ValueError):
+            raise PermissionDenied
+        if slot:
+            r.session.pop(slot, None)
+            r.session[slot + "-last"] = [r.get_full_path(), sorted(r.POST.getlist("athletes")), selected]
+        return redirect(f"/do/payment/{result.pk}/")
     obj = form(r, fields, action == "new")
     extra = configure(r, action, obj, s, key)
     if not r.user.is_staff:
         try:
-            if action in ("payment", "refresh", "submit"):
+            if action in ("payment", "submit"):
                 target = batches(r.user).get(pk=key)
                 extra.update(price=target.total, season=target.season)
                 if action == "payment":
@@ -316,12 +298,6 @@ def change(r, action, key):
                             choices=[(str(i.pk), i.athlete.name) for i in target.lines],
                             widget=f.MultipleHiddenInput,
                             initial=[str(i.pk) for i in target.lines],
-                        )
-                        obj.fields["confirm"] = f.BooleanField(
-                            label=tr(
-                                "أؤكد قائمة اللاعبين وإجمالي المبلغ",
-                                "I confirm the roster and full total",
-                            )
                         )
             if action == "upload":
                 doc = Document.objects.get(pk=key, item__batch__in=batches(r.user))
@@ -393,7 +369,7 @@ def change(r, action, key):
             "الرقم المرجعي للمعاملة", "Transaction reference"
         )
         obj.fields["reference"].help_text = tr(
-            "الرقم المرجعي هو الرقم التعريفي للمعاملة المالية الصادر عن البنك أو تطبيق التحويل، ويستخدم للتحقق من عملية السداد ومطابقتها بالسجلات البنكية.",
+            "الرقم المرجعي هو الرقم التعريفي للمعاملة المالية الظاهر في تفاصيل تأكيد التحويل بجوار «رقم العملية» أو «الرقم المرجعي» بالبنك أو التطبيق، ويستخدم للتحقق من عملية السداد ومطابقتها بالسجلات البنكية.",
             "Enter the original reference issued by the bank or transfer app, including leading zeros.",
         )
         obj.fields["file"].label = tr("صورة إثبات التحويل", "Transfer evidence")
@@ -401,17 +377,12 @@ def change(r, action, key):
             "يجب أن يظهر الرقم المرجعي للمعاملة وقيمة المبلغ المحول بوضوح في صورة إثبات السداد.",
             "Show both the reference and transferred amount clearly.",
         )
-        obj.fields["file"].widget.attrs["accept"] = ".png,.jpg,.jpeg,.pdf"
+        obj.fields["file"].widget.attrs["accept"] = ".png,.jpg,.jpeg"
         obj.fields["date"].label = tr("تاريخ التحويل", "Transfer date")
         obj.fields["amount"].label = tr(
             "المبلغ المحول بالجنيه المصري", "Transferred amount (EGP)"
         )
-        if settings.STAGE:
-            obj.fields["bank"].queryset = obj.fields["bank"].queryset.exclude(
-                beneficiary=""
-            )
-        if obj.fields["bank"].queryset.count() == 1:
-            obj.initial["bank"] = obj.fields["bank"].queryset.first()
+        bank = payment_bank()
     if action == "verify":
         obj.fields["checked"].label = tr(
             "طابقت العملية يدويًا مع كشف حساب الاتحاد",
@@ -501,11 +472,17 @@ def change(r, action, key):
                     + " "
                     + obj.cleaned_data.get("reason", ""),
                 )
+                if action=="new" and not api and not r.user.org_id:
+                    b = process(r, "submit", result.batch_id, {"total":result.batch.total})
+                    log(r,"submit",b)
+                    return redirect(f"/do/payment/{b.pk}/")
             if api:
                 return JsonResponse({"id": str(result.pk)})
             if slot:
                 r.session.pop(slot, None)
             messages.success(r, success(action, obj.cleaned_data))
+            if action == "submit":
+                return redirect(f"/do/payment/{result.pk}/")
             if action in ["verify", "receipt", "reject", "returnproof"]:
                 return redirect("/finance/" + result.batch.ref + "/")
             if action in ["review", "finalize", "correct", "ask", "document"]:
@@ -551,7 +528,7 @@ def change(r, action, key):
         form=obj,
         key=key,
         action=action,
-        banks=obj.fields["bank"].queryset if action == "payment" else [],
+        banks=[bank] if action == "payment" and bank else [],
     )
 
 
@@ -569,6 +546,51 @@ def batches(u):
     ):
         return q.none()
     return q.filter(submitted__isnull=False)
+
+
+def timeline(b):
+    lines = list(b.item_set.all())
+    events = [(b.submitted or b.created, tr("تقديم طلب تجديد","Renewal submitted") if lines and lines[0].kind=="renew" else tr("طلب قيد جديد","New registration"))]
+    for p in b.payment_set.all():
+        if p.submitted:
+            events.append((p.submitted,tr("إرسال إثبات السداد للمراجعة","Evidence submitted")))
+        if p.verified_at and p.status=="verified":
+            events.append((p.verified_at,tr("تم اعتماد السداد","Payment verified")))
+        if p.receipt_id:
+            stamp = Event.objects.filter(action="receipt",target=str(p.pk)).order_by("-pk").first()
+            if stamp:
+                events.append((stamp.created,tr("تم رفع إيصال السداد الرسمي","Official receipt uploaded")))
+    for i in lines:
+        if i.approved:
+            events.append((i.approved,tr("اعتماد القيد","Registration approved")))
+    return sorted(set(events), reverse=True)
+
+
+def activity(u, q):
+    recent = []
+    for b in q.prefetch_related("item_set","payment_set")[:8]:
+        for stamp,label in timeline(b):
+            recent.append((stamp,label,b.ref,"/?view=requests&request="+b.ref,b.total,b.item_set.count()))
+    for c in details.visible_cases(u)[:5]:
+        label = tr("تقديم تعديلات اللاعب","Profile submitted")
+        if c.status=="approved":
+            label = tr("تم اعتماد تعديل بيانات اللاعب","Profile approved")
+        elif c.status=="cancelled":
+            label = tr("إلغاء طلب التعديل","Profile changes cancelled")
+        elif c.status=="more":
+            label = tr("مطلوب استكمال البيانات","Information requested")
+        elif c.status=="declined":
+            label = tr("رفض التعديلات","Changes declined")
+        stamp = c.reviewed or c.submitted
+        if c.status=="cancelled":
+            stamp = Event.objects.filter(action="cancel profile changes",target=str(c.pk)).values_list("created",flat=True).first() or stamp
+        recent.append((stamp,label,c.ref,f"/cases/{c.pk}/",0,1))
+    for b in Batch._base_manager.filter(**scope(u),cancelled_at__isnull=False).order_by("-cancelled_at")[:5]:
+        recent.append((b.cancelled_at,tr("إلغاء التجديد","Renewal cancelled"),b.ref,"/?view=requests&q="+b.ref,0,0))
+    if u.org_id:
+        for t in Transfer.objects.filter(source=u.org).order_by("-created")[:5]:
+            recent.append((t.created,tr("طلب انتقال لاعب","Player transfer"),t.ref,f"/?view=transfers#transfer-{t.pk}",0,1))
+    return sorted(recent,key=lambda x:x[0],reverse=True)[:6]
 
 
 def home(r):
@@ -594,6 +616,20 @@ def home(r):
     ):
         return operations.queue(r, tab)
     q, extra = dashboard(r, batches(u), s)
+    if not u.is_staff and tab=="home":
+        extra["recent"] = activity(u,batches(u))
+        if not u.org_id and extra.get("person"):
+            member = Item.objects.filter(athlete=extra["person"],season=s, batch__in=batches(u),
+                                         approved__isnull=False).select_related("batch","card").first()
+            if member:
+                operations.payments(member.batch)
+                extra["membership"] = member
+    selected = r.GET.get("request") if not u.is_staff and tab=="requests" else None
+    if selected:
+        q = q.filter(ref=selected)
+        if not q.exists():
+            raise Http404
+        extra["detail"] = True
     term = r.GET.get("q", "")[:100]
     finance = (
         not u.is_staff or can(u, "reconcile") or can(u, "finance") or can(u, "receipt")
@@ -626,6 +662,7 @@ def home(r):
     rows = Paginator(
         q.prefetch_related(
             "item_set__athlete__identifier_set",
+            "item_set__athlete__historicalregistration",
             "item_set__document_set",
             "item_set__card__shipment",
             "item_set__card__delivery_set",
@@ -638,8 +675,21 @@ def home(r):
 
         for batch in rows:
             operations.payments(batch)
+            batch.identity_item = next((i for i in batch.item_set.all()
+                if batch.submitted and i.kind=="renew" and not i.approved
+                and a_match(i.athlete,u) and getattr(getattr(i.athlete,"historicalregistration",None),"needs_update",False)),None)
+            batch.missing = any(not i.approved and (i.question or any(
+                not d.file_id or d.status=="correction" for d in applicable(i))) for i in batch.item_set.all())
+            if selected:
+                batch.timeline = timeline(batch)
+                extra["title"] = tr("تفاصيل الطلب", "Request details")
+            batch.renewal_draft = not batch.submitted and any(
+                i.kind == "renew" for i in batch.item_set.all()
+            )
             if batch.submitted and not batch.paid:
                 clearance.inspect_batch(batch)
+                batch.cancel_allowed = (batch.payable and not batch.attempts
+                                        and all(i.kind == "renew" for i in batch.lines))
             for item in batch.item_set.all():
                 item.hidden_row = (
                     tab == "cards"
@@ -655,6 +705,22 @@ def home(r):
         if can(u, "move")
         else Transfer.objects.filter(source=u.org) if u.org_id else []
     )
+    notices = list(u.notice_set.order_by("-pk")[:100 if tab == "notices" else 8]) if not u.is_staff or finance else []
+    if not u.is_staff:
+        refs = {n.pk: n.body.split("·")[-1].strip() for n in notices}
+        links = {b.ref: ("/?view=requests&q=" if b.cancelled_at else "/?view=requests&request=")+b.ref for b in Batch._base_manager.filter(**scope(u), ref__in=refs.values())}
+        if tab == "requests" and term:
+            extra["archived"] = Batch._base_manager.filter(**scope(u), ref=term, cancelled_at__isnull=False).first()
+        links.update({c.ref: f"/cases/{c.pk}/" for c in details.visible_cases(u).filter(ref__in=refs.values())})
+        links.update({t.ref: f"/?view=transfers#transfer-{t.pk}" for t in (transfers.filter(ref__in=refs.values()) if u.org_id else [])})
+        for n in notices:
+            n.action_required = any(word in n.body for word in ("مطلوب","استكمال","تصحيح","رفض","يمكنك الآن"))
+            n.link = links.get(refs[n.pk], f"/?view=notices#notice-{n.pk}")
+        if tab == "notices" and r.method == "POST" and r.POST.get("read") == "yes":
+            u.notice_set.filter(read_at=None).update(read_at=timezone.now())
+            return redirect("/?view=notices")
+        if tab == "home":
+            transfers = []
     return page(
         r,
         rows=rows,
@@ -666,11 +732,7 @@ def home(r):
         seasons=Season.objects.all(),
         prices=[fee(s, u, k) for k in ["new", "renew"]] if s and not u.is_staff else [],
         available=[k for k in actions if allowed(u, k)],
-        notices=(
-            u.notice_set.order_by("-pk")[: 100 if extra["tab"] == "notices" else 8]
-            if not u.is_staff or finance
-            else []
-        ),
+        notices=list({n.body:n for n in reversed(notices)}.values())[::-1],
         transfers=transfers,
         events=(
             Event.objects.order_by("-pk")[:100]
@@ -690,6 +752,15 @@ def download(r, key):
         template_allowed(p)
         for p in Policy.objects.filter(template_id=key, enabled=True)
     )
+    if u.is_superuser and r.staff:
+        ok |= Delegation.objects.filter(letter_id=key).exists()
+    if (
+        u.is_staff
+        and can(u, "review")
+        and can(u, "correct")
+        and time.time() - r.session.get("mfa", 0) <= 300
+    ):
+        ok |= IdentityUpdate.objects.filter(proof_id=key).exists()
     if allowed(u, "link"):
         ok |= Claim.objects.filter(proof_id=key).exists()
     if can(u, "organizations"):
@@ -707,6 +778,7 @@ def download(r, key):
         if not u.is_staff or any(can(u, p) for p in perms):
             lookup = {field: key}
             if field.startswith("item__") and not u.is_staff:
+                lookup["item__cancelled_at"] = None
                 lookup["item__athlete__org_id"] = u.org_id
                 if not u.org_id:
                     lookup["item__athlete__owner"] = u
@@ -730,6 +802,8 @@ def download(r, key):
         and can(u, "organizations")
         and User.objects.filter(authority_id=key).exists()
     )
+    inline = inline or (r.GET.get("preview")=="1" and Payment.objects.filter(
+        batch__in=q, receipt_id=key, status="verified").exists())
     inline = inline or blob.kind == "jpeg" and r.GET.get("photo") == "1"
     return HttpResponse(
         cipher().decrypt(blob.payload),
@@ -760,7 +834,10 @@ from . import details, operations
 
 from . import sessions, clearance
 
+from . import delegation, legacy
+
 urlpatterns = [
+    path("renewals/<uuid:pk>/cancel/", clearance.cancel_renewal),
     path("payments/select/", clearance.selection),
     path("review/bulk/", clearance.approve_many),
     path("session/extend/", sessions.extend),
@@ -790,7 +867,11 @@ urlpatterns = [
     path("roster/", details.directory, name="roster"),
     path("", home),
     path("free/", entry, {"kind": "free"}),
-    path("club/", entry, {"kind": "club"}),
+    path("club/", delegation.apply),
+    path("identity/<int:pk>/", legacy.update),
+    path("delegations/", delegation.review),
+    path("directory/", delegation.directory),
+    path("first-password/", delegation.change_password),
     path("exit/", leave),
     path("language/", set_language),
     path("control/", admin.site.urls),

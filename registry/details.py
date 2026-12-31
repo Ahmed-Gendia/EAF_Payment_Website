@@ -8,9 +8,13 @@ from django.db.models import F, Q, Sum, Exists, OuterRef, Prefetch
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
 from django.utils import timezone
-import time
+import time, json, re
+from .models import Profile
+from .workflow import options
+from .templatetags.portal import number as displayed_number
 from .models import (
     Athlete,
+    HistoricalRegistration,
     Organization,
     Item,
     Season,
@@ -42,6 +46,8 @@ def active_menu(r):
         return "/?view=" + (
             source if source in ("transactions", "receipts") else "payments"
         )
+    if path in ("/delegations/", "/directory/"):
+        return path
     if path.startswith("/review/"):
         return "/?view=" + (
             r.GET.get("from")
@@ -86,7 +92,6 @@ def active_menu(r):
             "decide": "transfers",
             "transfer": "transfers",
             "upload": "requests",
-            "refresh": "requests",
             "submit": "requests",
             "correct": "review",
             "document": "review",
@@ -141,6 +146,8 @@ def directory_context(r, q, s):
     from .operations import payments
 
     q = registered(q, s)
+    if r.GET.get("region"):
+        q = q.filter(org__region=r.GET["region"])
     staff = r.user.is_staff
     organization = r.GET.get("organization")
     if staff and organization:
@@ -173,7 +180,13 @@ def directory_context(r, q, s):
     payment_markers = markers.filter(batch__in=funds)
     q = q.annotate(
         excluding=open_exclusion(),
-        complete=Exists(markers.exclude(approved=None)),
+        complete=Exists(markers.exclude(approved=None))
+        | Exists(
+            HistoricalRegistration.objects.filter(
+                athlete=OuterRef("pk"), season=s.start.year if s else 0
+            )
+        ),
+        invoiced=Exists(payment_markers),
         waiting=Exists(markers.filter(approved=None, batch__submitted__isnull=False)),
         settled=Exists(markers.filter(batch_id__in=settled)),
         checking=Exists(
@@ -203,9 +216,11 @@ def directory_context(r, q, s):
     if payment == "pending":
         q = q.filter(checking=True, settled=False)
     if payment == "unpaid":
-        q = q.filter(checking=False, settled=False)
+        q = q.filter(invoiced=True, checking=False, settled=False)
     status = r.GET.get("renewal")
-    if status == "renewed":
+    if status == "remaining":
+        q = q.filter(renewed=False)
+    elif status == "renewed":
         q = q.filter(renewed=True)
     elif status == "pending":
         q = q.filter(waiting=True)
@@ -221,7 +236,9 @@ def directory_context(r, q, s):
         q = q.filter(complete=True, renewed=False)
     rows = page_of(
         r,
-        q.order_by("name", "pk").prefetch_related(
+        q.order_by("name", "pk")
+        .select_related("historicalregistration")
+        .prefetch_related(
             "identifier_set",
             "profile",
             Prefetch(
@@ -251,6 +268,14 @@ def directory_context(r, q, s):
         )
     return dict(
         pages=rows,
+        region_choices=(
+            Organization.objects.exclude(region="")
+            .order_by("region")
+            .values_list("region", flat=True)
+            .distinct()
+            if staff
+            else []
+        ),
         available_orgs=Organization.objects.order_by("name") if staff else [],
         season=s,
         seasons=Season.objects.all(),
@@ -328,7 +353,10 @@ def organization(r, pk):
     athletes = (
         current
         if not s or s.active
-        else Athlete.objects.filter(pk__in=items.values("athlete"))
+        else Athlete.objects.filter(
+            Q(pk__in=items.values("athlete"))
+            | Q(historicalregistration__organization=org, historicalregistration__season=s.start.year)
+        )
     )
     stats = []
     ctx = dict(
@@ -349,9 +377,12 @@ def organization(r, pk):
         if can(u, "roster"):
             population = registered(athletes, s)
             active = population.filter(
-                pk__in=Item.objects.filter(season=s, approved__isnull=False).values(
-                    "athlete"
+                Q(
+                    pk__in=Item.objects.filter(season=s, approved__isnull=False).values(
+                        "athlete"
+                    )
                 )
+                | Q(historicalregistration__season=s.start.year if s else 0)
             ).count()
             issued = items.filter(card__isnull=False).prefetch_related(
                 "card__delivery_set"
@@ -464,6 +495,8 @@ def athlete(r, pk):
             payments=payments,
             transfers=transfers,
             masked=identity_for(r, a),
+            modification=visible_cases(u).filter(athlete=a, category="correct", status__in=["pending","more"]).first() if not u.is_staff else None,
+            past_numbers=[n.value for n in a.identifier_set.all() if n.value != displayed_number(a)],
             detached=Case.objects.filter(
                 athlete=a, category="exclude", status="approved"
             ).exists()
@@ -493,9 +526,9 @@ def visible_cases(u):
     )
     if not u.is_staff:
         return (
-            q.filter(organization=u.org)
+            q.filter(organization=u.org, category="correct", athlete__org=u.org)
             if u.org_id
-            else q.filter(requester=u, organization=None)
+            else q.filter(requester=u, organization=None, athlete__owner=u, athlete__org=None)
         )
     kinds = []
     if can(u, "exclude") or can(u, "finance"):
@@ -524,6 +557,15 @@ def needs_finance(case):
     )
 
 
+def editable_values(a):
+    prev = profile(a)
+    return dict(name=a.name, governorate=a.governorate, phone=a.phone, coach=prev.coach if prev else "", stage=prev.stage if prev else "")
+
+
+def proposed(c):
+    return json.loads(cipher().decrypt(c.proposal)) if c.proposal else {}
+
+
 def check_actor(r):
     u = r.user
     if not u.is_authenticated:
@@ -540,64 +582,52 @@ def check_actor(r):
 def request_case(r, pk, category):
     check_actor(r)
     u = r.user
-    if u.is_staff or (category == "exclude" and not u.org_id):
+    if u.is_staff or category != "correct":
         raise PermissionDenied
     a = get_object_or_404(roster(u), pk=pk)
 
-    class RequestForm(f.Form):
-        reason = (
-            f.ChoiceField(
-                choices=[(k, tr(*v)) for k, v in REASONS.items()],
-                label=tr("السبب", "Reason"),
-            )
-            if category == "exclude"
-            else f.CharField(
-                max_length=150, label=tr("الحقل المطلوب تصحيحه", "Field to correct")
-            )
-        )
-        notes = f.CharField(
-            max_length=1500,
-            widget=f.Textarea,
-            label=tr("تفاصيل الطلب دون أرقام هوية", "Details without identity numbers"),
-        )
-        evidence = f.FileField(
-            required=False, label=tr("مستند داعم", "Supporting document")
-        )
+    pending = visible_cases(u).filter(athlete=a, category="correct",status__in=["pending","more"]).first()
+    if pending:
+        return redirect("case",key=pending.pk)
+    initial = editable_values(a)
+    def choices(field, category):
+        available = options(category)
+        if initial[field] and initial[field] not in dict(available):
+            available.append((initial[field], initial[field]))
+        return available
 
-    form = RequestForm(r.POST if r.method == "POST" else None, r.FILES or None)
+    class RequestForm(f.Form):
+        name = f.CharField(max_length=150, required=False, label=tr("اسم اللاعب", "Athlete name"))
+        phone = f.CharField(max_length=30, required=False, label=tr("الهاتف", "Phone"))
+        governorate = f.ChoiceField(required=False, choices=choices("governorate","place"), label=tr("محل الإقامة", "Governorate"))
+        coach = f.CharField(required=False, max_length=160, label=tr("المدرب", "Coach"))
+        stage = f.ChoiceField(required=False, choices=choices("stage","stage"), label=tr("المرحلة الدراسية", "Education"))
+
+        def clean_name(self):
+            value = self.cleaned_data["name"]
+            if value and value != initial["name"] and not re.fullmatch(r"[ء-ي]+(?: +[ء-ي]+){3}",value):
+                raise ValidationError(tr("أدخل الاسم الرباعي بالعربية.", "Enter four Arabic names."))
+            return value
+
+        def clean_phone(self):
+            value = self.cleaned_data["phone"]
+            if value and value != initial["phone"] and not re.fullmatch(r"[+]?[0-9][0-9 ()-]{6,29}",value):
+                raise ValidationError(tr("راجع رقم الهاتف.", "Check the phone number."))
+            return value
+
+    form = RequestForm(r.POST if r.method == "POST" else None, initial=initial)
     if form.is_valid():
         d = form.cleaned_data
         try:
             with transaction.atomic():
                 a = get_object_or_404(roster(u).select_for_update(), pk=pk)
-                if category == "exclude":
-                    require(
-                        not Transfer.objects.filter(
-                            athlete=a, decision="pending"
-                        ).exists(),
-                        tr("يوجد طلب انتقال معلق.", "A transfer is pending."),
-                    )
-                    require(
-                        d["evidence"]
-                        or not ExclusionRule.objects.filter(
-                            reason=d["reason"], evidence_required=True
-                        ).exists(),
-                        tr(
-                            "يلزم إرفاق مستند لهذا السبب.",
-                            "Supporting evidence is required.",
-                        ),
-                    )
-                case = Case.objects.create(
-                    athlete=a,
-                    organization=u.org,
-                    requester=u,
-                    category=category,
-                    reason=d["reason"],
-                    notes=d["notes"],
-                    evidence=store(d["evidence"]) if d["evidence"] else None,
-                )
+                changes = {k:[v,d[k]] for k,v in editable_values(a).items() if d[k] and d[k]!=v}
+                require(changes,tr("لم تتغير البيانات.", "No changes to submit."))
+                case = Case.objects.create(athlete=a, organization=u.org, requester=u, category=category,
+                    proposal=cipher().encrypt(json.dumps(changes).encode()),
+                    reason=tr("تعديل بيانات اللاعب", "Edit player details"), notes="")
                 log(r, "request " + category, case)
-                Notice.objects.create(user=u, body="تم تقديم الطلب / Request submitted")
+                Notice.objects.create(user=u, body=f"تم تقديم الطلب / Request submitted · {case.ref}")
             return redirect("case", key=case.pk)
         except IntegrityError:
             form.add_error(
@@ -605,19 +635,11 @@ def request_case(r, pk, category):
             )
         except ValidationError as e:
             form.add_error(None, e)
-    return render(
-        r,
-        "home.html",
-        dict(
-            form=form,
-            athlete=a,
-            title=(
-                tr("طلب استبعاد لاعب من النادي", "Request athlete exclusion")
-                if category == "exclude"
-                else tr("طلب تصحيح بيانات", "Request a correction")
-            ),
-        ),
-    )
+    identity_item = a.item_set.filter(batch__submitted__isnull=False,approved=None,kind="renew",
+        athlete__historicalregistration__needs_update=True, athlete__historicalregistration__pending_affiliation=False,
+        batch__org=u.org).first()
+    return render(r,"profile_edit.html",dict(form=form, a=a, masked=identity_for(r,a),identity_item=identity_item,
+        title=tr("تعديل بيانات اللاعب","Edit player details")))
 
 
 def cases(r):
@@ -634,6 +656,17 @@ def case_view(r, key):
     check_actor(r)
     u = r.user
     case = get_object_or_404(visible_cases(u), pk=key)
+    if r.method == "POST" and r.POST.get("decision") == "cancel":
+        if u.is_staff or r.POST.get("confirm") != "yes":
+            raise PermissionDenied
+        with transaction.atomic():
+            c = get_object_or_404(visible_cases(u).select_related(None).select_for_update(),
+                pk=key, requester=u, category="correct", status__in=["pending","more"])
+            c.status = "cancelled"
+            c.save(update_fields=["status"])
+            log(r, "cancel profile changes", c)
+            Notice.objects.create(user=u, body=f"تم إلغاء طلب التعديل / Changes cancelled · {c.ref}")
+        return redirect("case", key=key)
     financial = needs_finance(case)
     reviewer = can(u, "exclude" if case.category == "exclude" else "correct")
     finance = can(u, "finance") and financial
@@ -716,6 +749,23 @@ def case_view(r, key):
                     c.finance = None
                     c.finance_at = None
                 else:
+                    if decision == "approved" and c.proposal:
+                        require(c.category == "correct" and can(u, "correct"))
+                        values = editable_values(a)
+                        changes = proposed(c)
+                        for field, (old, new) in changes.items():
+                            require(field in values and values[field] == old,
+                                    tr("تغيرت البيانات. راجع الطلب.", "Stale proposal. Review again."))
+                            values[field] = new
+                        fields = set(changes).intersection({"name","phone","governorate"})
+                        if fields:
+                            for field in fields:
+                                setattr(a,field,values[field])
+                            a.save(update_fields=fields)
+                        if "coach" in changes or "stage" in changes:
+                            Profile.objects.update_or_create(athlete=a, defaults=dict(
+                                coach=values["coach"], stage=values["stage"], editor=u))
+                        c._changes = c.proposal
                     if decision == "approved" and c.category == "exclude":
                         require(
                             c.evidence_id
@@ -761,7 +811,7 @@ def case_view(r, key):
                 c.save()
                 log(r, "case " + decision, c)
                 Notice.objects.create(
-                    user=c.requester, body=f"تحديث الطلب / Case update · {c.ref}"
+                    user=c.requester, body=(f"تم اعتماد تعديل بيانات اللاعب / Profile changes approved · {c.ref}" if c.category=="correct" and decision=="approved" else f"تحديث الطلب / Case update · {c.ref}")
                 )
             return redirect("case", key=key)
         except ValidationError as e:
@@ -771,6 +821,10 @@ def case_view(r, key):
         "cases.html",
         dict(
             case=case,
+            can_cancel=not u.is_staff and case.requester_id==u.pk and case.category=="correct" and case.status in ("pending","more"),
+            differences=[(dict(name=tr("الاسم","Name"), governorate=tr("محل الإقامة","Governorate"), phone=tr("الهاتف","Phone"), coach=tr("المدرب","Coach"),
+                               stage=tr("المرحلة الدراسية","Education"))[k], editable_values(case.athlete).get(k) if case.status in ("pending","more") else old, new)
+                         for k,(old,new) in proposed(case).items()],
             financial=financial and (not u.is_staff or money_access(u)),
             form=(
                 form

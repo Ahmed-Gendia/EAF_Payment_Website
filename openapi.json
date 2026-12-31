@@ -277,6 +277,9 @@
                   "checked": {
                     "type": "boolean"
                   },
+                  "independent": {
+                    "type": "boolean"
+                  },
                   "reason": {
                     "type": "string"
                   }
@@ -350,64 +353,6 @@
                   "coach",
                   "stage",
                   "reason"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Committed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failure or conflict"
-          },
-          "403": {
-            "description": "Denied"
-          }
-        }
-      }
-    },
-    "/api/v1/refresh/{key}/": {
-      "post": {
-        "operationId": "refresh",
-        "summary": "تحديث الرسوم",
-        "description": "Permission applicant · key = batch UUID",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "checked": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "checked"
                 ]
               }
             }

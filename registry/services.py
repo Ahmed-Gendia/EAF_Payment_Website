@@ -30,6 +30,22 @@ def a_match(a, u):
     return a.org_id == u.org_id and (u.org_id or a.owner_id == u.pk)
 
 
+def historical_match(claim):
+    """Only an independently verified staff decision may link a damaged legacy ID."""
+    candidates = Athlete.objects.filter(
+        org=None, owner=None, identifier__value=claim.number
+    ).exclude(historicalregistration__pending_affiliation=True)
+    if candidates.filter(digest=claim.digest).exists():
+        return candidates.filter(digest=claim.digest).first()
+    if Athlete.objects.filter(digest=claim.digest).exists():
+        return None
+    manual = candidates.filter(
+        historicalregistration__needs_update=True,
+        historicalregistration__number=claim.number,
+    )
+    return manual.first() if manual.count() == 1 else None
+
+
 def roster(u):
     if u.is_staff:
         if not can(u, "roster"):
@@ -65,7 +81,10 @@ def allocate(a):
     while True:
         value = ("1" if a.gender == "M" else "2") + ("" if i < 0 else str(i)) + suffix
         i += 1
-        if Identifier.objects.filter(value=value).exists():
+        if (
+            Identifier.objects.filter(value=value).exists()
+            or HeldIdentity.objects.filter(legacy_number=value).exists()
+        ):
             continue
         try:
             with transaction.atomic():
@@ -91,6 +110,13 @@ def add(u, d, kind, athlete=None, batch=None):
     if kind == "new":
         n = d["national"]
         validate(n, d["birth"], d["gender"])
+        require(
+            not HeldIdentity.objects.filter(fingerprint=digest(n)).exists(),
+            tr(
+                "راجع الاتحاد للتحقق من بيانات القيد.",
+                "Contact the federation for registration review.",
+            ),
+        )
         a = Athlete.objects.create(
             org=u.org,
             owner=None if u.org_id else u,
@@ -111,7 +137,11 @@ def add(u, d, kind, athlete=None, batch=None):
             ),
         )
         require(
-            a.identifier_set.exists()
+            (
+                not hasattr(a, "historicalregistration")
+                or s.start.year >= a.historicalregistration.next_season
+            )
+            and a.identifier_set.exists()
             and not a.item_set.filter(approved=None).exists()
             and not a.item_set.filter(season=s).exists()
         )
@@ -128,7 +158,10 @@ def add(u, d, kind, athlete=None, batch=None):
             item__kind=kind,
         ).first() or Batch.objects.create(user=u, org=u.org, season=s, total=0)
     require(batch.season_id == s.pk and (u.org_id or not batch.item_set.exists()))
-    minor = age(a.birth, timezone.localtime(batch.created).date()) < s.guardian_under
+    minor = bool(
+        a.birth
+        and age(a.birth, timezone.localtime(batch.created).date()) < s.guardian_under
+    )
     i = Item.objects.create(
         batch=batch,
         season=s,
@@ -167,6 +200,62 @@ def capture_changes(target, previous, data):
         )
 
 
+def payment_bank():
+    banks = Bank.objects.filter(active=True)
+    if settings.STAGE and not settings.BANK_CONFIRMED:
+        return None
+    try:
+        bank = banks.get()
+    except (Bank.DoesNotExist, Bank.MultipleObjectsReturned):
+        return None
+    if getattr(settings, "DEMO", False):
+        return bank if bank.account == "NO-BANK-DEMO" else None
+    if not bank.beneficiary.strip():
+        return None
+    return bank
+
+
+@transaction.atomic
+def renew_to_payment(r, action, ids, season):
+    u = r.user
+    if not season or not ids or (action == "multi" and not u.org_id):
+        raise PermissionDenied
+    current = User.objects.select_for_update().get(
+        pk=u.pk, is_active=True, is_staff=False, org_id=u.org_id, epoch=u.epoch
+    )
+    if not operational(current):
+        raise PermissionDenied
+    s = Season.objects.select_for_update().get(pk=season.pk, active=True)
+    if not s.opened("renew"):
+        raise PermissionDenied
+    selected = set(roster(u).filter(pk__in=ids).values_list("pk", flat=True))
+    if len(selected) != len(ids):
+        raise PermissionDenied
+    existing = set(Item.objects.filter(
+        season=s, athlete_id__in=selected
+    ).values_list("batch_id", flat=True))
+    if existing:
+        if len(existing) != 1:
+            raise PermissionDenied
+        b = Batch.objects.select_for_update().get(pk=existing.pop(), season=s, **scope(u))
+        if (b.combined_into_id or b.item_set.exclude(kind="renew").exists()
+                or set(b.item_set.values_list("athlete_id", flat=True)) != selected):
+            raise PermissionDenied
+    elif action == "multi":
+        b = process(r, action, "0", {"athletes": sorted(selected)})
+        log(r, action, b)
+    else:
+        b = Batch.objects.create(user=u, org=u.org, season=s, total=0)
+        item = add(u, {}, "renew", selected.pop(), b)
+        log(r, action, item)
+    if not b.submitted:
+        b = process(r, "submit", b.pk, {"total": b.total})
+        log(r, "submit", b)
+    if not clearance.inspect_batch(b).payable:
+        raise PermissionDenied
+    return b
+
+
 def process(r, action, key, d):
     u = r.user
     lock = lambda model: model.objects.select_for_update()
@@ -202,7 +291,26 @@ def process(r, action, key, d):
         )
         if d["decision"] == "approved":
             require(d["checked"] and not Athlete.objects.filter(owner=user).exists())
-            athlete = lock(Athlete).get(org=None, owner=None, digest=claim.digest)
+            match = historical_match(claim)
+            require(match is not None)
+            athlete = lock(Athlete).get(pk=match.pk, owner=None, org=None)
+            if athlete.digest != claim.digest:
+                require(
+                    d.get("independent")
+                    and HistoricalRegistration.objects.filter(
+                        athlete=athlete,
+                        needs_update=True,
+                        number=claim.number,
+                        pending_affiliation=False,
+                    ).exists()
+                )
+                log(r, "independent legacy verification", claim)
+
+            require(
+                not HistoricalRegistration.objects.filter(
+                    athlete=athlete, pending_affiliation=True
+                ).exists()
+            )
             require(athlete.identifier_set.filter(value=claim.number).exists())
             require(
                 not Case.objects.filter(
@@ -233,17 +341,6 @@ def process(r, action, key, d):
             athlete=a, defaults=dict(coach=d["coach"], stage=d["stage"], editor=u)
         )
         return a
-    if action == "refresh":
-        b = lock(Batch).get(pk=key, submitted=None, **scope(u))
-        s = lock(Season).get(pk=b.season_id, active=True)
-        b.total = 0
-        for i in b.item_set.all():
-            sync_documents(i)
-            i.fee = fee(s, u, i.kind)
-            i.save()
-            b.total += i.fee
-        b.save()
-        return b
     if action == "multi":
         ids = d["athletes"]
         require(u.org_id and ids and len(ids) == len(set(ids)))
@@ -269,7 +366,7 @@ def process(r, action, key, d):
         require(
             u.org_id
             and not a.item_set.filter(approved=None).exists()
-            and a.number
+            and a.identifier_set.exists()
             and Season.objects.get(active=True).opened("transfer")
             and d["destination"] != u.org
             and not Case.objects.filter(
@@ -316,18 +413,15 @@ def process(r, action, key, d):
             require(
                 not b.submitted
                 and b.item_set.exists()
-                and all(documents_ready(it) for it in b.item_set.all())
                 and b.total == sum(it.fee for it in b.item_set.all()),
                 tr(
-                    "استكمل مستندات كل لاعب وتحقق من إجمالي الطلب.",
-                    "Complete each athlete’s documents and check the total.",
+                    "تحقق من إجمالي الطلب.",
+                    "Check the request total.",
                 ),
             )
             require(
                 all(
-                    s.opened(i.kind)
-                    and i.fee == fee(s, u, i.kind)
-                    and a_match(i.athlete, u)
+                    s.opened(i.kind) and i.fee > 0 and a_match(i.athlete, u)
                     for i in b.item_set.all()
                 )
                 and b.total == d["total"],
@@ -335,7 +429,9 @@ def process(r, action, key, d):
             )
             b.submitted = timezone.now()
             b.save()
-            notify(b, "تم التقديم / Submitted")
+            notify(
+                b, "تم التقديم، يمكنك الآن سداد الرسوم / Submitted, payment available"
+            )
             return b
         require(b.submitted)
         if action == "ship":
@@ -360,7 +456,15 @@ def process(r, action, key, d):
             return ship
         require(d["date"] <= timezone.localdate() and d["reference"].strip())
         clearance.require_payment(b, d)
-        payment = Payment.objects.create(batch=b, proof=store(d.pop("file")), **d)
+        bank = payment_bank()
+        require(bank is not None)
+        d.update(method="InstaPay", bank=bank)
+        proof = store(d.pop("file"))
+        require(
+            proof.kind == "jpeg",
+            tr("ارفع صورة التحويل بصيغة JPG أو PNG.", "Upload a JPG or PNG transfer image."),
+        )
+        payment = Payment.objects.create(batch=b, proof=proof, **d)
         notify(
             b,
             "تم استلام إثبات السداد وهو قيد المراجعة المالية / Evidence received for financial review",
@@ -370,7 +474,7 @@ def process(r, action, key, d):
         p = lock(Payment).get(pk=key)
         b = lock(Batch).get(pk=p.batch_id)
         if action == "receipt":
-            require(u == p.verifier)
+            require(u.is_superuser or can(u,"receipt"))
             require(p.status == "verified" and not p.receipt_id)
             p.receipt = store(d["file"], True)
             msg = "الإيصال متاح / Receipt ready"
@@ -395,7 +499,10 @@ def process(r, action, key, d):
                 key = p.reference.strip()
                 require(
                     not clearance.reference_conflict(key, p.pk),
-                    tr("تعارض في الرقم المرجعي. راجع محاولات السداد.", "Reference conflict. Review payment history."),
+                    tr(
+                        "تعارض في الرقم المرجعي. راجع محاولات السداد.",
+                        "Reference conflict. Review payment history.",
+                    ),
                 )
                 p.reference_key = key
                 p.verifier = u
@@ -431,7 +538,7 @@ def process(r, action, key, d):
         if action == "upload":
             require(
                 a_match(i.athlete, u)
-                and (not b.submitted or doc.status == "correction")
+                and (not b.submitted or not doc.file_id or doc.status == "correction")
             )
             doc.file = store(d["file"])
             require(
@@ -588,11 +695,15 @@ def process(r, action, key, d):
         i.save()
         if action == "review":
             notify(b, "تم اعتماد الأهلية الإدارية / Eligibility approved · " + a.name)
-            if clearance.inspect_batch(b).payable:
-                notify(b, "يمكنك الآن سداد الرسوم / Payment available")
+
         return i
     require(i.approved)
     if action == "issue":
+        require(
+            not HistoricalRegistration.objects.filter(
+                athlete=a, needs_update=True
+            ).exists()
+        )
         card = Card.objects.create(item=i, issuer=u, file=store(d["file"], True))
         notify(b, "البطاقة متاحة / Card ready")
         return card
@@ -650,11 +761,11 @@ actions = {
         dict(
             decision=choice("approved", "declined", "more"),
             checked=f.BooleanField(required=False),
+            independent=f.BooleanField(required=False),
             **reason,
         ),
     ),
     "profile": ("correct", "تصحيح بيانات اللاعب", dict(coach=T(), stage=T(), **reason)),
-    "refresh": ("", "تحديث الرسوم", dict(checked=f.BooleanField())),
     "multi": (
         "",
         "تجديد جماعي",
@@ -666,8 +777,6 @@ actions = {
         "",
         "إثبات الدفع",
         dict(
-            method=f.ChoiceField(choices=Payment._meta.get_field("method").choices),
-            bank=f.ModelChoiceField(Bank.objects.filter(active=True)),
             reference=T(strip=False, max_length=160),
             date=date(),
             amount=amount(),

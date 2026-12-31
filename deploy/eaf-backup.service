@@ -1,0 +1,7 @@
+[Unit]
+Description=Encrypted EAF PostgreSQL snapshot
+[Service]
+Type=oneshot
+User=eafbackup
+EnvironmentFile=/etc/eaf/backup.env
+ExecStart=/bin/bash /srv/eaf/current/deploy/backup.sh

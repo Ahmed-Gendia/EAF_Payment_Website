@@ -55,6 +55,11 @@ def selection(r, action, s):
         operation = r.POST.get("pick")
         if action != "multi":
             raise PermissionDenied
+        last = r.session.get(slot + "-last")
+        if (operation == "create" and last and not chosen
+                and last[:2] == [r.get_full_path(), sorted(r.POST.getlist("athletes"))]):
+            return last[2], slot
+        r.session.pop(slot + "-last", None)
         if operation == "clear":
             chosen.clear()
         elif operation == "all":
@@ -71,6 +76,16 @@ def selection(r, action, s):
         r.session[slot] = sorted(chosen)
         if operation == "create" and chosen:
             return sorted(chosen), slot
+    unpaid = Item.objects.filter(
+        season=s, kind="renew", approved=None, batch__org=u.org,
+        batch__submitted__isnull=False, batch__combined_into=None,
+        athlete_id__in=[a.pk for a in rows],
+    ).exclude(batch__payment__status__in=["pending", "verified"])
+    links = dict(unpaid.values_list("athlete_id", "batch_id"))
+    cancellable = dict(unpaid.filter(batch__payment__isnull=True).values_list("athlete_id","batch__ref"))
+    for a in rows:
+        a.unpaid = links.get(a.pk)
+        a.cancel_ref = cancellable.get(a.pk)
     cost = fee(s, u, "renew")
     return render(
         r,
@@ -142,8 +157,8 @@ def configure(r, action, obj, s, key):
         obj.fields["photo"].label = tr("الصورة الشخصية", "Personal photo")
         obj.fields["photo"].widget.attrs["accept"] = ".jpg,.jpeg,.png"
         obj.fields["photo"].help_text = tr(
-            "يمكنك استكمال رفع الصورة والمستندات المطلوبة في المسودة قبل الإرسال.",
-            "Complete any missing photo and documents in the draft before submission.",
+            "يمكنك استكمال رفع الصورة والمستندات المطلوبة قبل الاعتماد النهائي.",
+            "Complete any missing photo and documents before final approval.",
         )
         photo = Policy.objects.filter(name=PHOTO).select_related("requirement").first()
         rule = getattr(photo, "requirement", None)
@@ -215,15 +230,17 @@ def configure(r, action, obj, s, key):
         claim = Claim.objects.filter(pk=key, status="pending").first()
         if not claim:
             raise Http404
-        ctx.update(
-            claim=claim,
-            match=Athlete.objects.filter(
-                org=None,
-                owner=None,
-                digest=claim.digest,
-                identifier__value=claim.number,
-            ).first(),
-        )
+        from .services import historical_match
+
+        match = historical_match(claim)
+        if match and match.digest != claim.digest:
+            obj.fields["independent"].label = tr(
+                "تحققت من هوية صاحب القيد التاريخي بشكل مستقل والمستندات تطابق السجل رغم اختلاف الرقم",
+                "I independently verified the historical identity and documents despite the ID mismatch",
+            )
+        else:
+            obj.fields.pop("independent", None)
+        ctx.update(claim=claim, match=match)
     return ctx
 
 
@@ -272,6 +289,8 @@ def menu(r):
         if can(u, "audit"):
             link("سجل العمليات", "Audit log", "/?view=audit")
         if u.is_superuser:
+            link("دليل الأندية", "Club directory", "/directory/")
+            link("تفويضات الأندية", "Club delegations", "/delegations/")
             link("المواسم الرياضية", "Seasons", "/control/registry/season/")
             link(
                 "إدارة الرسوم",
@@ -297,26 +316,52 @@ def menu(r):
             if s and s.opened("new"):
                 link("تسجيل لاعب جديد", "New registration", "/do/new/0/")
             if s and s.opened("renew"):
-                link("تجديد لاعب", "Individual renewal", "/do/renew/0/")
-                link("التجديد الجماعي", "Batch renewal", "/do/multi/0/")
-            link("طلبات القيد والتجديد", "Applications", "/?view=requests")
-            link("المدفوعات", "Payments", "/?view=payments")
-            link("إيصالات السداد", "Receipts", "/?view=receipts")
-            link("إدارة الكارنيهات", "Card management", "/?view=cards")
+                link("تجديد القيد", "Renew registration", "/do/multi/0/")
+            link("الطلبات والمدفوعات", "Requests and payments", "/?view=requests")
+            link("الكارنيهات", "Cards", "/?view=cards")
             link("انتقالات اللاعبين", "Transfers", "/?view=transfers")
+        else:
+            state, player = free_state(u,s)
+            if player:
+                link("ملفي الشخصي","My profile",f"/athletes/{player.pk}/")
+            if state=="new" and s and s.opened("new"):
+                link("قيد جديد","New registration","/do/new/0/")
+            if state=="renew" and s and s.opened("renew"):
+                link("تجديد القيد","Renew registration","/do/renew/0/")
+            link("الطلبات والمدفوعات","Requests and payments","/?view=requests")
+            link("كارنيه العضوية","Membership card","/?view=cards")
         link("إعدادات الحساب", "Account settings", "/account/")
-    link("الإشعارات", "Notifications", "/?view=notices")
-    if not u.is_staff or any(can(u, p) for p in ("exclude", "correct", "finance")):
+    if not u.org_id:
+        link("الإشعارات", "Notifications", "/?view=notices")
+    if u.is_staff and any(can(u, p) for p in ("exclude", "correct", "finance")):
         link("الاستبعاد والتصحيحات", "Exclusions and corrections", "/cases/")
     from .details import active_menu
 
     current = active_menu(r)
+    workspace = [("/?view=requests", tr("الطلبات والمستندات","Requests and documents")),
+                 ("/?view=payments", tr("المدفوعات","Payments")),
+                 ("/?view=receipts", tr("إيصالات السداد الرسمية","Official receipts")),
+                 ("/cases/", tr("تعديلات اللاعبين","Player changes"))]
+    if not u.is_staff:
+        if not u.org_id and player and r.path.startswith("/athletes/"):
+            current = f"/athletes/{player.pk}/"
+        if not u.org_id and r.path.startswith("/do/"):
+            current = {k:f"/do/{k}/0/" for k in ("new","renew")}.get(r.path.split("/")[2],"/?view=requests")
+        if current in dict(workspace) or r.path.startswith("/identity/"):
+            current = "/?view=requests"
+        if current == "/?view=notices":
+            current = "/"
     page_title = next(
         (label for label, url in nav if url == current), tr("لوحة التحكم", "Dashboard")
     )
     available = [url for _, url in nav]
     tabs = []
     sub = current
+    if not u.is_staff:
+        available += ["/?view=payments", "/?view=receipts", "/?view=notices"]
+        if current == "/?view=requests":
+            tabs = [(label, url) for url, label in workspace]
+            sub = active_menu(r)
     if u.is_staff:
         groups = [
             ("لوحة التحكم", "Dashboard", ["/", "/?view=notices"]),
@@ -328,7 +373,7 @@ def menu(r):
             (
                 "الأندية والمؤسسات",
                 "Organizations",
-                ["/?view=clubs", "/?view=applications"],
+                ["/?view=clubs", "/?view=applications", "/delegations/", "/directory/"],
             ),
             (
                 "طلبات القيد والتجديد",
@@ -408,7 +453,27 @@ def dashboard(r, q, s):
         )
     metrics = []
 
-    if s and tab == "home" and (u.org_id or u.is_staff):
+    if not u.is_staff and tab == "home":
+        from .models import Case, Transfer
+        from .workflow import applicable
+        players = roster(u).filter(identifier__isnull=False).distinct()
+        total = players.count()
+        renewed = Item.objects.filter(season=s, batch__org=u.org, athlete__in=players,
+                                      kind="renew", approved__isnull=False).count()
+        action = 0
+        for b in q.filter(season=s).prefetch_related("item_set__document_set", "payment_set"):
+            if not any(not i.approved for i in b.item_set.all()):
+                continue
+            if not b.submitted or not any(p.status in ("verified","pending") for p in b.payment_set.all()) or any(
+                not i.approved and (i.question or any(not d.file_id or d.status=="correction" for d in applicable(i)))
+                for i in b.item_set.all()
+            ):
+                action += 1
+        ctx.update(club_home=bool(u.org_id), personal_home=not u.org_id,
+                   total_players=total, renewed_count=renewed, remaining=total-renewed,
+                   action_count=action, progress=round(renewed*100/total) if total else 0)
+        q = q.none()
+    if s and tab == "home" and u.is_staff:
         from .seasonal import overview
 
         metrics, ctx["charts"] = overview(u, s)
@@ -422,7 +487,7 @@ def dashboard(r, q, s):
             ctx["pending_orgs"] = apps.count()
     if tab == "clubs":
         ctx["clubs"] = Organization.objects.order_by("name")
-    if u.org_id and tab == "requests":
+    if not u.is_staff and tab == "requests":
         kind = r.GET.get("kind")
         if kind == "multi":
             q = q.filter(selection__isnull=False)
@@ -467,7 +532,7 @@ def dashboard(r, q, s):
         q = q.filter(item__approved__isnull=False).distinct()
     ctx.update(
         metrics=metrics,
-        show_rows=not u.is_staff
+        show_rows=not u.is_staff and tab!="home"
         and tab
         not in ("applications", "claims", "clubs", "audit", "transfers", "notices"),
     )
